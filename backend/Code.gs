@@ -588,7 +588,10 @@ function apiAddUser(p) {
   var username = String(p.username || '').trim().toLowerCase();
   var password = String(p.password || '').trim();
   var groupId = String(p.groupId || '').trim();
-  if (!groupId) groupId = 'g-default';
+  if (!groupId) {
+    var gs = readRows('Groups');
+    groupId = gs.length ? String(gs[0].id) : 'g-default';
+  }
   if (!name && !username) return { ok: false, error: 'اكتب اسم الطالب' };
   if (!username) username = uniqueUsername(slugify(name));
   if (usernameExists(username)) return { ok: false, error: 'اسم المستخدم ده موجود بالفعل' };
@@ -651,16 +654,34 @@ function apiSaveGroup(p) {
 function apiDeleteGroup(p) {
   ensureDefaults();
   var id = String(p.id || '');
-  if (id === 'g-default') return { ok: false, error: 'مش ممكن تحذف المجموعة الافتراضية' };
+  var mode = String(p.mode || 'move');
+  var moveTo = String(p.moveTo || '');
+  var groups = readRows('Groups');
+  var others = [];
+  for (var g = 0; g < groups.length; g++) if (String(groups[g].id) !== id) others.push(groups[g]);
   var users = readRows('Users');
-  for (var i = 0; i < users.length; i++) {
-    if (users[i].role === 'student' && String(users[i].groupId) === id) {
-      updateRow('Users', 'id', users[i].id, { groupId: 'g-default' });
+  var i;
+  if (mode === 'delete') {
+    for (i = 0; i < users.length; i++) {
+      if (users[i].role === 'student' && String(users[i].groupId) === id) {
+        deleteRowsWhere('Users', 'id', users[i].id);
+        try { deleteRowsWhere('StudentIndex', 'userId', users[i].id); } catch (e) {}
+      }
+    }
+  } else {
+    if (!moveTo) moveTo = others.length ? String(others[0].id) : '';
+    if (!moveTo) return { ok: false, error: 'مفيش مجموعة تانية تنقلها' };
+    if (moveTo === id) return { ok: false, error: 'اختار مجموعة تانية للنقل' };
+    for (i = 0; i < users.length; i++) {
+      if (users[i].role === 'student' && String(users[i].groupId) === id) {
+        updateRow('Users', 'id', users[i].id, { groupId: moveTo });
+      }
     }
   }
   deleteRowsWhere('Groups', 'id', id);
-  return { ok: true };
+  return { ok: true, movedTo: moveTo, mode: mode };
 }
+
 
 
 /* ------------------------------------------------- visibility + codes */
