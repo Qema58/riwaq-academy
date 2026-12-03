@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203al';
+const APP_BUILD = '20261203am';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1076,8 +1076,7 @@ function pickGroup(id) {
 
 function openSimpleModal(id, title, inputId, placeholder, hint, okLabel, okFn, closeLabel) {
   const html = '<div class="modal-bg" id="' + id + '"><div class="modal" style="max-width:440px">' +
-    '<div class="row-flex" style="justify-content:space-between;align-items:center;margin-bottom:12px"><h3>' + title + '</h3>' +
-    '<button class="btn btn-ghost btn-sm" aria-label="إغلاق" onclick="document.getElementById(\'' + id + '\').remove()" style="font-size:18px;line-height:1;padding:4px 10px">✕</button></div>' +
+    '<div class="row-flex" style="justify-content:space-between;align-items:center;margin-bottom:12px"><h3>' + title + '</h3></div>' +
     '<div class="field"><input class="input" id="' + inputId + '" placeholder="' + placeholder + '" autocomplete="off"></div>' +
     (hint ? '<div class="hint" id="' + id + '-hint" style="margin-bottom:8px">' + hint + '</div>' : '') +
     '<div class="modal-actions"><button class="btn btn-primary" id="' + id + '-ok">' + okLabel + '</button>' +
