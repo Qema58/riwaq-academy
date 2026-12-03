@@ -196,7 +196,7 @@ async function doLogin() {
 /* ---------------------------------------------------------- student home */
 async function renderStudentHome() {
   view().innerHTML = '<section class="section"><div class="wrap"><p class="hint">بيتحمّل…</p></div></section>';
-  const [examsRes, resRes] = await Promise.all([api('exams'), api('myResults')]);
+  const [examsRes, resRes] = await Promise.all([api('myExams'), api('myResults')]);
   const exams = (examsRes && examsRes.exams) || [];
   const results = (resRes && resRes.results) || [];
   let cards = '';
@@ -213,8 +213,15 @@ async function renderStudentHome() {
           '<span class="chip">' + e.durationMin + ' دقيقة</span>' +
           (e.best !== null && e.best !== undefined ? '<span class="chip green">أفضل نتيجة: ' + e.best + '%</span>' : '') +
         '</div>' +
-        '<div class="row"><button class="btn btn-primary" onclick="startExam(\'' + e.id + '\')">' +
-          (e.attempts ? 'أعد المحاولة' : 'ابدأ الامتحان') + '</button></div>' +
+        (e.code
+          ? '<div class="row-flex" style="margin-top:10px;align-items:center">' +
+              '<span class="chip brass">كودك: <b class="mono">' + esc(e.code) + '</b></span>' +
+              '<button class="btn btn-primary" onclick="startExam(\'' + e.id + '\')">ابدأ الامتحان</button>' +
+            '</div>'
+          : '<div class="row-flex" style="margin-top:10px;align-items:center">' +
+              '<input class="input mono" id="code-' + e.id + '" placeholder="كود الدخول من المعلم" style="max-width:200px">' +
+              '<button class="btn btn-primary" onclick="redeemAndStart(\'' + e.id + '\')">دخول بالكود</button>' +
+            '</div>') +
       '</div>';
     }).join('');
   }
@@ -241,6 +248,15 @@ function renderExam(id) {
 }
 /* ---------------------------------------------------------- exam runner */
 const R = { exam: null, i: 0, answers: [], startedAt: '', timer: null, left: 0, events: [] };
+
+async function redeemAndStart(examId) {
+  const el = document.getElementById('code-' + examId);
+  const code = ((el && el.value) || '').trim().toUpperCase();
+  if (!code) { toast('اكتب الكود اللي خدته من المعلم', true); return; }
+  const res = await api('redeem', { code: code });
+  if (!res || !res.ok) { toast((res && res.error) || 'الكود غلط', true); return; }
+  startExam(examId);
+}
 
 async function startExam(id) {
   view().innerHTML = '<section class="section"><div class="wrap"><p class="hint">بيتحمّل الامتحان…</p></div></section>';
@@ -372,6 +388,7 @@ function renderResult(r) {
       '</div>' +
       '<div class="row-flex" style="margin:18px 0">' +
         '<button class="btn btn-primary" onclick="location.hash=\'#/\';render()">رجوع للامتحانات</button>' +
+        (r.pdf ? '<a class="btn btn-ghost" href="' + esc(r.pdf) + '" target="_blank" rel="noopener">تحميل نتيجة PDF</a>' : '') +
         '<span class="hint">تم التسليم: ' + fmtDate(r.submittedAt) + '</span>' +
       '</div>' +
       '<h3 class="sec-title">مراجعة الإجابات</h3>' + review +
@@ -441,6 +458,7 @@ function tabExams() {
       '<td><div class="row-flex">' +
         '<button class="btn btn-ghost btn-sm" onclick="editExam(\'' + e.id + '\')">تعديل</button>' +
         '<button class="btn btn-ghost btn-sm" onclick="togglePublish(\'' + e.id + '\',' + (!e.published) + ')">' + (e.published ? 'إخفاء' : 'فتح') + '</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="openExamAccess(\'' + e.id + '\')">المجموعات والأكواد</button>' +
         '<button class="btn btn-danger btn-sm" onclick="delExam(\'' + e.id + '\',\'' + esc(e.title).replace(/'/g, '') + '\')">حذف</button>' +
       '</div></td></tr>';
   }).join('') || '<tr><td colspan="6" class="hint">مفيش امتحانات — اضغط "امتحان جديد".</td></tr>';
@@ -479,6 +497,82 @@ async function delExam(id, title) {
   if (!res || !res.ok) { toast((res && res.error) || 'فشل الحذف', true); return; }
   toast('الامتحان اتحذف');
   renderDashboard();
+}
+
+
+/* ------------------------------------------------- exam access + codes */
+async function openExamAccess(examId) {
+  const [full, gres, cres] = await Promise.all([api('exam', { id: examId }), api('groups'), api('codes', { examId: examId })]);
+  if (!full || !full.ok) { toast('مش قادر أفتح الامتحان', true); return; }
+  const exam = full.exam;
+  const groups = (gres && gres.groups) || [];
+  const codes = (cres && cres.codes) || [];
+  const chosen = String(exam.groups || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  const gboxes = groups.map(function (g) {
+    return '<label class="opt"><input type="checkbox" id="eg-' + g.id + '" ' +
+      (chosen.indexOf(g.id) > -1 ? 'checked' : '') + '> ' + esc(g.name) +
+      ' <span class="hint">(' + g.students + ' طالب)</span></label>';
+  }).join('');
+  const opts = groups.map(function (g) { return '<option value="' + g.id + '">' + esc(g.name) + '</option>'; }).join('');
+  const rows = codes.map(function (c) {
+    return '<tr><td class="mono"><b>' + esc(c.code) + '</b></td><td>' + esc(c.userName) + '</td>' +
+      '<td>' + (c.status === 'used'
+        ? '<span class="chip green">اتستخدم</span>'
+        : '<span class="chip brass">متاح</span>') + '</td>' +
+      '<td>' + (c.status === 'used' ? (c.percent + '%') : '—') + '</td></tr>';
+  }).join('') || '<tr><td colspan="4" class="hint">مفيش أكواد لسه — اضغط "إصدار أكواد".</td></tr>';
+  document.body.insertAdjacentHTML('beforeend',
+    '<div class="modal-bg" id="access-modal"><div class="modal" style="max-width:720px">' +
+      '<h3>الوصول والأكواد — ' + esc(exam.title) + '</h3>' +
+      '<div class="hint" style="margin-bottom:8px">اختار المجموعات اللي الامتحان يظهرلها. لو مفيش ولا مجموعة محددة، بيظهر للكل.</div>' +
+      '<div class="choices-grid" id="eg-list">' + (gboxes || '<span class="hint">مفيش مجموعات.</span>') + '</div>' +
+      '<div class="row-flex" style="margin:14px 0">' +
+        '<button class="btn btn-primary btn-sm" onclick="saveExamGroups(\'' + examId + '\')">حفظ الظهور</button>' +
+        '<span class="hint">التغيير بيأثر على الطلاب فوراً.</span>' +
+      '</div>' +
+      '<hr style="border:none;border-top:1px solid #E4E9E6;margin:16px 0">' +
+      '<div class="row-flex" style="align-items:center">' +
+        '<select class="input" id="issue-group" style="max-width:260px">' + opts + '</select>' +
+        '<button class="btn btn-primary btn-sm" onclick="issueCodes(\'' + examId + '\')">إصدار أكواد</button>' +
+        '<span class="hint">كل طالب بياخد كود خاص بيه، مرة واحدة.</span>' +
+      '</div>' +
+      '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>الكود</th><th>الطالب</th><th>الحالة</th><th>النتيجة</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>' +
+      '<div class="modal-actions"><button class="btn btn-ghost" onclick="document.getElementById(\'access-modal\').remove()">إغلاق</button></div>' +
+    '</div></div>');
+}
+
+async function saveExamGroups(examId) {
+  const full = await api('exam', { id: examId });
+  if (!full || !full.ok) { toast('مش قادر أقرا الامتحان', true); return; }
+  const exam = full.exam;
+  const chosen = [];
+  document.querySelectorAll('#eg-list input[type=checkbox]').forEach(function (cb) {
+    if (cb.checked) chosen.push(cb.id.replace('eg-', ''));
+  });
+  const res = await api('saveExam', {
+    exam: {
+      id: examId, title: exam.title, level: exam.level, description: exam.description,
+      durationMin: exam.durationMin, published: exam.published, groups: chosen,
+      questions: exam.questions.map(function (q) {
+        return { text: q.text, choices: q.choices, correct: q.correct, points: q.points };
+      })
+    }
+  });
+  if (!res || !res.ok) { toast((res && res.error) || 'فشل الحفظ', true); return; }
+  toast(chosen.length ? 'الامتحان بقى لمجموعات محددة' : 'الامتحان ظاهر لكل المجموعات');
+  document.getElementById('access-modal').remove();
+  renderDashboard();
+}
+
+async function issueCodes(examId) {
+  const sel = document.getElementById('issue-group');
+  const groupId = sel ? sel.value : '';
+  const res = await api('issueCodes', { examId: examId, groupId: groupId });
+  if (!res || !res.ok) { toast((res && res.error) || 'فشل إصدار الأكواد', true); return; }
+  toast('اتعمل ' + res.issued + ' كود');
+  document.getElementById('access-modal').remove();
+  openExamAccess(examId);
 }
 
 /* ---------------------------------------------------------- exam editor */
