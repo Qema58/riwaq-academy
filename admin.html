@@ -74,7 +74,7 @@
   </section>
 </main>
 
-<p style="text-align:center;color:#6B7A73;font-size:12px;margin:18px 0" dir="ltr">admin build 20261203ap</p>
+<p style="text-align:center;color:#6B7A73;font-size:12px;margin:18px 0" dir="ltr">admin build 20261203aq</p>
 <script>
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 let TOKEN = localStorage.getItem('riwaq_token') || '';
@@ -196,6 +196,38 @@ $('openAdd').onclick = function () {
   setTimeout(function () { $('tName').focus(); }, 50);
 };
 
+function confirmDelete(t) {
+  closeAddModal();
+  const old = document.getElementById('delTeacherModal'); if (old) old.remove();
+  const m = document.createElement('div');
+  m.className = 'modal-bg';
+  m.id = 'delTeacherModal';
+  m.innerHTML =
+    '<div class="modal" style="max-width:460px">' +
+      '<button class="modal-x" type="button" aria-label="إغلاق" id="dtX">&times;</button>' +
+      '<h3>متأكد إنك عايز تحذف المدرس؟</h3>' +
+      '<p style="margin:8px 0">هيتحذف <b>' + esc(t.name) + '</b> (' + esc(t.username) + ') <b>نهائي</b> مع كل بياناته: ' +
+      (t.students || 0) + ' طالب، ' + (t.groups || 0) + ' مجموعة، ' + (t.exams || 0) + ' امتحان، وكل النتائج. مفيش رجوع.</p>' +
+      '<div class="adm-msg" id="delMsg"></div>' +
+      '<div class="modal-actions"><button class="adm-btn" id="dtYes" style="background:#B3261E">نعم، احذف نهائي</button>' +
+      '<button class="adm-btn ghost" id="dtNo">إلغاء</button></div>' +
+    '</div>';
+  document.body.appendChild(m);
+  const close = function () { m.remove(); };
+  $('dtX').onclick = close; $('dtNo').onclick = close;
+  m.addEventListener('mousedown', function (e) { if (e.target === m) close(); });
+  $('dtYes').onclick = async function () {
+    this.disabled = true;
+    msg($('delMsg'), 'بيحذف…');
+    try {
+      const r = await api('deleteTeacher', { id: t.id, confirm: true });
+      if (!r.ok) { msg($('delMsg'), r.error || 'معرفتش أحذف', 'err'); this.disabled = false; return; }
+      close();
+      loadTeachers();
+    } catch (e) { msg($('delMsg'), 'مشكلة في الاتصال، جرّب تاني', 'err'); this.disabled = false; }
+  };
+}
+
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -215,9 +247,12 @@ async function loadTeachers() {
         '<td>' + (t.students || 0) + '</td>' +
         '<td>' + (t.groups || 0) + '</td>' +
         '<td><span class="pill ' + (t.active ? 'on' : 'off') + '">' + (t.active ? 'نشط' : 'موقوف') + '</span></td>' +
-        '<td>' + (isOwnerRow ? '' : '<button class="adm-btn ghost" data-id="' + esc(t.id) + '" data-active="' + (t.active ? '1' : '0') + '">' + (t.active ? 'إيقاف' : 'تفعيل') + '</button>') + '</td>' +
+        '<td style="white-space:nowrap">' + (isOwnerRow ? '' : '<button class="adm-btn ghost" data-id="' + esc(t.id) + '" data-active="' + (t.active ? '1' : '0') + '">' + (t.active ? 'إيقاف' : 'تفعيل') + '</button> <button class="adm-btn ghost" data-del="' + i + '" style="color:#B3261E;border-color:#E3B5B1">حذف</button>') + '</td>' +
         '</tr>';
     }).join('');
+    body.querySelectorAll('button[data-del]').forEach(function (b) {
+      b.onclick = function () { confirmDelete(r.teachers[Number(b.getAttribute('data-del'))]); };
+    });
     body.querySelectorAll('button[data-id]').forEach(function (b) {
       b.onclick = async function () {
         const id = b.getAttribute('data-id');
