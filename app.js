@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ad';
+const APP_BUILD = '20261203ae';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1227,7 +1227,7 @@ function editStudent(id) {
   if (!s) { toast('الطالب مش موجود', true); return; }
   const html = '<div class="modal-bg" id="editst-modal"><div class="modal" style="max-width:460px">' +
     '<div class="row-flex" style="justify-content:space-between;align-items:center"><h3>تعديل الطالب</h3>' +
-    '<button class="btn btn-ghost btn-sm" aria-label="إغلاق" onclick="document.getElementById(\'editst-modal\').remove()">✕</button></div>' +
+    '</div>' +
     '<div class="field"><label>الاسم</label><input class="input" id="es-name" value="' + esc(s.name) + '"></div>' +
     '<div class="field"><label>اسم المستخدم</label><input class="input mono" id="es-user" value="' + esc(s.username) + '" dir="ltr"></div>' +
     '<div class="field"><label>كلمة السر</label><input class="input mono" id="es-pass" value="' + esc(s.password || '') + '" dir="ltr"></div>' +
