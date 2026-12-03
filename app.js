@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ag';
+const APP_BUILD = '20261203ah';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -264,10 +264,12 @@ async function renderStudentHome() {
               '<span class="chip brass">كودك: <b class="mono">' + esc(e.code) + '</b></span>' +
               '<button class="btn btn-primary" onclick="startExam(\'' + e.id + '\')">ابدأ الامتحان</button>' +
             '</div>'
+          : (e.needsCode === false ? '<div class="row-flex" style="margin-top:10px;align-items:center">' +
+              '<button class="btn btn-primary" onclick="startExam(\'' + e.id + '\')">ابدأ الامتحان</button></div>'
           : '<div class="row-flex" style="margin-top:10px;align-items:center">' +
               '<input class="input mono" id="code-' + e.id + '" placeholder="كود الدخول من المعلم" style="max-width:200px">' +
               '<button class="btn btn-primary" onclick="redeemAndStart(\'' + e.id + '\')">دخول بالكود</button>' +
-            '</div>') +
+            '</div>')) +
       '</div>';
     }).join('');
   }
