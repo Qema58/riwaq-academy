@@ -265,6 +265,10 @@ async function startExam(id) {
   R.exam = res.exam;
   R.i = 0;
   R.answers = new Array(R.exam.questions.length).fill(null);
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('riwaq_answers_' + id) || 'null');
+    if (saved && saved.length === R.answers.length) R.answers = saved;
+  } catch (e) {}
   R.events = [];
   R.startedAt = new Date().toISOString();
   R.left = (R.exam.durationMin || 20) * 60;
@@ -291,11 +295,45 @@ function logEvent(type) {
   if (R.events.length <= 6) toast('تم تسجيل: ' + type);
 }
 
+let AWAY_AT = 0;
+
+function inExam() { return !!(R.exam && document.getElementById('timer')); }
+
 document.addEventListener('visibilitychange', function () {
-  if (document.hidden && R.exam && document.getElementById('timer')) logEvent('tab-switch');
+  if (!inExam()) return;
+  if (document.hidden) {
+    AWAY_AT = Date.now();
+    logEvent('leave-page');
+  } else if (AWAY_AT) {
+    const away = Math.round((Date.now() - AWAY_AT) / 1000);
+    AWAY_AT = 0;
+    if (away >= 300) {
+      toast('خروج ' + Math.round(away / 60) + ' دقيقة — بيتسلم تلقائي', true);
+      submitExam(true);
+    } else {
+      toast('تم تسجيل خروجك ' + away + ' ثانية — إجاباتك زي ما هي');
+    }
+  }
 });
 document.addEventListener('copy', function () {
-  if (R.exam && document.getElementById('timer')) { logEvent('copy'); }
+  if (inExam()) { logEvent('copy'); toast('النسخ ممنوع — تم تسجيل المحاولة', true); }
+});
+document.addEventListener('cut', function () {
+  if (inExam()) { logEvent('cut'); }
+});
+document.addEventListener('contextmenu', function (e) {
+  if (inExam()) { e.preventDefault(); logEvent('right-click'); toast('الكليك اليمين ممنوع — تم تسجيل المحاولة', true); }
+});
+document.addEventListener('selectstart', function (e) {
+  if (inExam()) { e.preventDefault(); logEvent('select'); }
+});
+document.addEventListener('keydown', function (e) {
+  if (!inExam()) return;
+  const k = (e.key || '').toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && (k === 'c' || k === 'x' || k === 'p' || k === 's')) {
+    e.preventDefault(); logEvent('shortcut-' + k); toast('الاختصار ده ممنوع — تم تسجيل المحاولة', true);
+  }
+  if (k === 'printscreen') { logEvent('printscreen'); toast('محاولة تصوير الشاشة اتسجلت', true); }
 });
 
 function renderExamView() {
@@ -333,7 +371,7 @@ function renderExamView() {
           '<span class="hint">' + R.answers.filter(function (a) { return a !== null; }).length + ' / ' + total + ' تمت الإجابة</span>' +
         '</div>' +
       '</div>' +
-      '<p class="hint" style="margin-top:14px">الخروج من الصفحة أو محاولة النسخ بتتسجل مع نتيجة الامتحان.</p>' +
+      '<p class="hint" style="margin-top:14px">الخروج من الصفحة أو محاولة النسخ أو الكليك اليمين كلها بتتسجل مع نتيجة الامتحان، ولو خرجت أكتر من ٥ دقايق الامتحان بيتسلم تلقائي، والرجوع في أقل من ٥ دقايق بيحفظ إجاباتك.</p>' +
     '</div></section>';
 }
 
@@ -345,6 +383,7 @@ function gotoQ(k) {
 
 function pick(v) {
   R.answers[R.i] = v;
+  try { sessionStorage.setItem('riwaq_answers_' + (R.exam && R.exam.id), JSON.stringify(R.answers)); } catch (e) {}
   renderExamView();
   if (R.i < R.exam.questions.length - 1) {
     setTimeout(function () { gotoQ(R.i + 1); }, 220);
@@ -366,6 +405,7 @@ async function submitExam(auto) {
     renderExamView();
     return;
   }
+  try { sessionStorage.removeItem('riwaq_answers_' + R.exam.id); } catch (e) {}
   renderResult(res.result);
 }
 
