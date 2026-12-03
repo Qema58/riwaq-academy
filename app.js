@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203z';
+const APP_BUILD = '20261203aa';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -493,7 +493,13 @@ async function renderDashboard() {
     const res = await api('exams');
     S.exams = (res && res.exams) || [];
   } else {
-    api('exams').then(function (r) { if (r && r.exams) { S.exams = r.exams; } });
+    api('exams').then(function (r) {
+      if (r && r.exams) {
+        const changed = JSON.stringify(r.exams) !== JSON.stringify(S.exams);
+        S.exams = r.exams;
+        if (changed && S.teacherTab === 'exams' && document.getElementById('tab-body') && !document.getElementById('access-modal')) tabExams();
+      }
+    });
   }
   const tabs = [['overview', 'نظرة عامة'], ['exams', 'الامتحانات'], ['results', 'النتائج'], ['groups', 'المجموعات']];
   const tabHtml = tabs.map(function (t) {
@@ -579,18 +585,21 @@ async function togglePublish(id, pub) {
   const full = await api('exam', { id: id });
   if (!full || !full.ok) { toast('مش قادر أقرا الامتحان', true); return; }
   const exam = full.exam;
-  document.getElementById('access-modal').remove();
-  toast(chosen.length ? 'الامتحان بقى لمجموعات محددة' : 'الامتحان بقى مش ظاهر لأي طالب');
+  const keepGroups = String(e.groups || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  const m = document.getElementById('access-modal');
+  if (m) m.remove();
+  const prev = e.published;
+  e.published = pub;
   const res = await api('saveExam', {
     exam: {
       id: id, title: exam.title, level: exam.level, description: exam.description,
-      durationMin: exam.durationMin, published: pub,
-      questions: exam.questions.map(function (q) {
+      durationMin: exam.durationMin, published: pub, groups: keepGroups,
+      questions: (exam.questions || []).map(function (q) {
         return { text: q.text, choices: q.choices, correct: q.correct, points: q.points };
       })
     }
   });
-  if (!res || !res.ok) { toast((res && res.error) || 'فشل التعديل', true); return; }
+  if (!res || !res.ok) { e.published = prev; toast((res && res.error) || 'فشل التعديل', true); return; }
   toast(pub ? 'الامتحان اتفتح للطلاب' : 'الامتحان اتخفي');
   renderDashboard();
 }
@@ -702,6 +711,8 @@ async function saveExamGroups(examId) {
   });
   const modalEl = document.getElementById('access-modal');
   if (modalEl) modalEl.remove();
+  const cur = S.exams.find(function (x) { return x.id === examId; });
+  if (cur) cur.groups = chosen.join(',');
   toast(chosen.length ? 'الامتحان بقى لمجموعات محددة' : 'الامتحان بقى مش ظاهر لأي طالب');
   const res = await api('saveExam', {
     exam: {
