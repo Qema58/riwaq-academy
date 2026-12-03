@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ao';
+const APP_BUILD = '20261203ap';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -125,6 +125,7 @@ function topbar() {
   if (u) {
     right = '<span class="who">' + esc(u.name) +
       ' <span class="pill">' + (u.role === 'student' ? 'طالب' : 'معلم') + '</span></span>' +
+      (u.isOwner ? '<a class="btn-outline-light" href="admin.html" style="text-decoration:none;display:inline-block">👥 إدارة المدرسين</a> ' : '') +
       '<button class="btn-outline-light" onclick="logout()">خروج</button>';
   }
   el.innerHTML = '<div class="wrap">' +
