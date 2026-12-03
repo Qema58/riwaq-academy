@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ae';
+const APP_BUILD = '20261203af';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -656,7 +656,8 @@ async function openExamAccess(examId, keepGroupId) {
       (chosen.indexOf(g.id) > -1 ? 'checked' : '') + '> ' + esc(g.name) +
       ' <span class="hint">(' + g.students + ' طالب)</span></label>';
   }).join('');
-  const opts = groups.map(function (g) { return '<option value="' + g.id + '">' + esc(g.name) + '</option>'; }).join('');
+  const shown = groups.filter(function (g) { return chosen.indexOf(g.id) > -1; });
+  const opts = shown.map(function (g) { return '<option value="' + g.id + '">' + esc(g.name) + '</option>'; }).join('');
   const rows = codes.map(function (c) {
     return '<tr><td class="mono"><b>' + esc(c.code) + '</b></td><td>' + esc(c.userName) + '</td>' +
       '<td>' + (c.status === 'used'
@@ -664,7 +665,7 @@ async function openExamAccess(examId, keepGroupId) {
         : '<span class="chip brass">متاح</span>') + '</td>' +
       '<td>' + (c.status === 'used' ? (c.percent + '%') : '—') + '</td></tr>';
   }).join('') || '<tr><td colspan="4" class="hint">مفيش أكواد لسه — اضغط "إصدار أكواد".</td></tr>';
-  const firstGroup = groups.length ? String(groups[0].id) : '';
+  const firstGroup = shown.length ? String(shown[0].id) : '';
   window.__riwaqAccess.codes = codes;
   document.body.insertAdjacentHTML('beforeend',
     '<div class="modal-bg" id="access-modal"><div class="modal" style="max-width:720px">' +
@@ -686,6 +687,7 @@ async function openExamAccess(examId, keepGroupId) {
       '<hr style="border:none;border-top:1px solid #E4E9E6;margin:16px 0">' +
       '<div class="row-flex" style="align-items:center">' +
         '<select class="input" id="issue-group" style="max-width:260px" onchange="filterCodesByGroup(this.value)">' + opts + '</select>' +
+        '<span class="hint" id="issue-empty" style="color:#b3402e;display:none">الامتحان مش ظاهر لأي مجموعة</span>' +
         '<button class="btn btn-primary btn-sm" onclick="issueCodes(\'' + examId + '\')">إصدار أكواد</button>' +
         '<button class="btn btn-ghost btn-sm" onclick="exportCodesXlsx()">تحميل Excel للمجموعة</button>' +
         '<span class="hint">كل طالب بياخد كود خاص بيه، مرة واحدة.</span>' +
@@ -695,10 +697,30 @@ async function openExamAccess(examId, keepGroupId) {
       '<tbody id="codes-body">' + rows + '</tbody></table></div>' +
       '<div class="modal-actions"><button class="btn btn-ghost" onclick="document.getElementById(\'access-modal\').remove()">إغلاق</button></div>' +
     '</div></div>');
-  const want = keepGroupId || firstGroup;
+  const want = (keepGroupId && chosen.indexOf(String(keepGroupId)) > -1) ? keepGroupId : firstGroup;
   const selEl = document.getElementById('issue-group');
   if (selEl && want) selEl.value = want;
-  filterCodesByGroup(want);
+  document.querySelectorAll('#eg-list input[type=checkbox]').forEach(function (cb) { cb.addEventListener('change', refreshIssueGroups); });
+  refreshIssueGroups();
+}
+
+function refreshIssueGroups() {
+  const A = window.__riwaqAccess;
+  const sel = document.getElementById('issue-group');
+  if (!A || !sel) return;
+  const ids = [];
+  document.querySelectorAll('#eg-list input[type=checkbox]').forEach(function (cb) { if (cb.checked) ids.push(cb.id.replace('eg-', '')); });
+  const prev = sel.value;
+  sel.innerHTML = A.groups.filter(function (g) { return ids.indexOf(String(g.id)) > -1; }).map(function (g) { return '<option value="' + g.id + '">' + esc(g.name) + '</option>'; }).join('');
+  const empty = !sel.options.length;
+  if (!empty) sel.value = ids.indexOf(prev) > -1 ? prev : sel.options[0].value;
+  const msg = document.getElementById('issue-empty');
+  if (msg) msg.style.display = empty ? '' : 'none';
+  sel.style.display = empty ? 'none' : '';
+  document.querySelectorAll('#access-modal button').forEach(function (b) {
+    if (b.textContent.indexOf('إصدار أكواد') > -1 || b.textContent.indexOf('تحميل Excel') > -1) b.disabled = empty;
+  });
+  filterCodesByGroup(empty ? '__none' : sel.value);
 }
 
 async function saveExamGroups(examId) {
