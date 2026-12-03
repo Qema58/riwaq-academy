@@ -799,16 +799,31 @@ function apiDeleteCode(p) {
 
 /* ------------------------------------------------------ result PDF */
 
-function resultsFolder(teacherName) {
+function folderIn(parent, name) {
+  var it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function resultsFolder(teacherName, groupName, examTitle) {
   var ROOT = '1SPJxHyW5AzZ1FzA18ijLzicanv6MZKay';   // «أكاديمية رواق»
   var root;
   try { root = DriveApp.getFolderById(ROOT); }
   catch (e) { root = DriveApp.createFolder('أكاديمية رواق'); }
-  var it = root.getFoldersByName('نتائج الامتحانات');
-  var res = it.hasNext() ? it.next() : root.createFolder('نتائج الامتحانات');
-  if (!teacherName) return res;
-  var sub = res.getFoldersByName(teacherName);
-  return sub.hasNext() ? sub.next() : res.createFolder(teacherName);
+  var res = folderIn(root, 'نتائج الامتحانات');
+  var t = folderIn(res, teacherName || 'بدون معلم');
+  var g = folderIn(t, groupName || 'بدون مجموعة');
+  if (!examTitle) return g;
+  return folderIn(g, examTitle);
+}
+
+function groupNameOf(user) {
+  try {
+    var groups = readRows('Groups');
+    for (var i = 0; i < groups.length; i++) {
+      if (String(groups[i].id) === String(user.groupId)) return groups[i].name;
+    }
+  } catch (e) {}
+  return '';
 }
 
 function makeResultPdf(u, exam, sub, review) {
@@ -835,7 +850,7 @@ function makeResultPdf(u, exam, sub, review) {
     rows + '</table></body></html>';
   var blob = Utilities.newBlob(html, 'text/html', 'result.html').getAs('application/pdf');
   blob.setName('نتيجة-' + u.name + '-' + exam.title + '.pdf');
-  var file = resultsFolder(u.teacherName || '').createFile(blob);
+  var file = resultsFolder(u.teacherName || '', groupNameOf(u), exam.title).createFile(blob);
   return file.getUrl();
 }
 
