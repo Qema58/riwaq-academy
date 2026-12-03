@@ -189,7 +189,7 @@ async function loadTeachers() {
     if (!r.ok) { msg($('listMsg'), r.error || 'معرفتش أجيب المعلمين', 'err'); body.innerHTML = ''; return; }
     msg($('listMsg'), '');
     body.innerHTML = r.teachers.map(function (t, i) {
-      const isOwnerRow = i === 0;
+      const isOwnerRow = !!t.isOwner;
       return '<tr>' +
         '<td>' + esc(t.name) + (isOwnerRow ? ' <span class="pill owner">المالك</span>' : '') + '</td>' +
         '<td style="font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:right">' + esc(t.username) + '</td>' +
