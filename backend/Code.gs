@@ -94,14 +94,29 @@ function tokenFor(teacherId, user) {
   var sig = Utilities.base64Encode(
     Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw + '|' + SECRET)
   ).replace(/[^A-Za-z0-9]/g, '').substring(0, 24);
-  return Utilities.base64Encode(raw).replace(/[^A-Za-z0-9]/g, '') + '.' + sig;
+  return hexOf(raw) + '.' + sig;
+}
+
+function hexOf(s) {
+  var h = '';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i).toString(16);
+    h += ('00' + c).slice(-2);
+  }
+  return h;
+}
+
+function unhex(h) {
+  var s = '';
+  for (var i = 0; i < h.length; i += 2) s += String.fromCharCode(parseInt(h.substr(i, 2), 16));
+  return s;
 }
 
 function userFromToken(token) {
   if (!token || token.indexOf('.') < 0) return null;
   var head = token.split('.')[0];
   var raw;
-  try { raw = Utilities.newBlob(Utilities.base64Decode(head)).getDataAsString(); } catch (e) { return null; }
+  try { raw = unhex(head); } catch (e) { return null; }
   var bits = raw.split('|');
   if (bits.length < 3) return null;
   var teacherId = bits[0];
