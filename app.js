@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203h';
+const APP_BUILD = '20261203i';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -138,6 +138,16 @@ function logout() {
   location.hash = '#/';
   topbar();
   render();
+  prefetch();
+}
+
+/* تحميل مسبق في الخلفية: أول ما يفتح المعلم أي تبويب يلاقيه جاهز */
+function prefetch() {
+  if (!S.user || S.user.role !== 'teacher') return;
+  api('groups').then(function (r) { if (r && r.groups) S.groupsCache = r.groups; }).catch(function () {});
+  api('students').then(function (r) { if (r && r.students) S.studentsCache = r.students; }).catch(function () {});
+  api('results').then(function (r) { if (r && r.results) S.resultsCache = r.results; }).catch(function () {});
+  api('exams').then(function (r) { if (r && r.exams) S.exams = r.exams; }).catch(function () {});
 }
 
 /* ---------------------------------------------------------- router */
@@ -1314,4 +1324,4 @@ function exportResultsXlsx() {
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast('اتحمّل ملف النتائج');
-       }
+                                             }
