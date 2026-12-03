@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ab';
+const APP_BUILD = '20261203ac';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -932,7 +932,7 @@ function groupCard(g, students) {
     return '<tr id="st-' + esc(s.id) + '"><td>' + esc(s.name) + '</td>' +
       '<td class="mono">' + esc(s.username) + '</td>' +
       '<td class="mono">' + esc(s.password || '') + '</td>' +
-      '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
+      '<td><button class="btn btn-ghost btn-sm" onclick="editStudent(\'' + s.id + '\')">تعديل</button> <button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
   }).join('') || '<tr><td colspan="4" class="hint">مفيش طلاب في المجموعة دي لسه.</td></tr>';
   return '<div class="card" style="padding:18px;margin-bottom:16px" id="grp-card-' + esc(g.id) + '">' +
     '<div class="row-flex" style="justify-content:space-between">' +
@@ -1220,6 +1220,48 @@ function copyVal(id, btn) {
   el.setAttribute('readonly', 'readonly');
   if (!done && navigator.clipboard) { navigator.clipboard.writeText(el.value); done = true; }
   if (btn) { const t = btn.textContent; btn.textContent = 'اتنسخ ✓'; setTimeout(function () { btn.textContent = t; }, 1500); }
+}
+
+function editStudent(id) {
+  const s = (S.studentsCache || []).find(function (x) { return String(x.id) === String(id); });
+  if (!s) { toast('الطالب مش موجود', true); return; }
+  const html = '<div class="modal-bg" id="editst-modal"><div class="modal" style="max-width:460px">' +
+    '<div class="row-flex" style="justify-content:space-between;align-items:center"><h3>تعديل الطالب</h3>' +
+    '<button class="btn btn-ghost btn-sm" aria-label="إغلاق" onclick="document.getElementById(\'editst-modal\').remove()">✕</button></div>' +
+    '<div class="field"><label>الاسم</label><input class="input" id="es-name" value="' + esc(s.name) + '"></div>' +
+    '<div class="field"><label>اسم المستخدم</label><input class="input mono" id="es-user" value="' + esc(s.username) + '" dir="ltr"></div>' +
+    '<div class="field"><label>كلمة السر</label><input class="input mono" id="es-pass" value="' + esc(s.password || '') + '" dir="ltr"></div>' +
+    '<div class="hint" id="es-err" style="color:#b3402e"></div>' +
+    '<div class="modal-actions"><button class="btn btn-primary" id="es-save" onclick="saveStudentEdit(\'' + esc(s.id) + '\')">حفظ</button>' +
+    '<button class="btn btn-ghost" onclick="document.getElementById(\'editst-modal\').remove()">إلغاء</button></div>' +
+    '</div></div>';
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+async function saveStudentEdit(id) {
+  const name = document.getElementById('es-name').value.trim();
+  const username = document.getElementById('es-user').value.trim().toLowerCase();
+  const password = document.getElementById('es-pass').value.trim();
+  const err = document.getElementById('es-err');
+  if (!username || !password) { err.textContent = 'اسم المستخدم وكلمة السر مطلوبين'; return; }
+  const list = S.studentsCache || [];
+  const s = list.find(function (x) { return String(x.id) === String(id); });
+  if (!s) return;
+  if (list.some(function (x) { return String(x.id) !== String(id) && String(x.username).toLowerCase() === username; })) { err.textContent = 'اسم المستخدم ده موجود بالفعل'; return; }
+  const old = { name: s.name, username: s.username, password: s.password };
+  s.name = name || s.name; s.username = username; s.password = password;
+  const body = document.getElementById('tab-body');
+  document.getElementById('editst-modal').remove();
+  if (body) renderGroups(body, S.groupsCache || [], S.studentsCache || []);
+  clearApiCache();
+  const res = await api('updateUser', { id: id, name: name, username: username, password: password });
+  if (!res || !res.ok) {
+    s.name = old.name; s.username = old.username; s.password = old.password;
+    if (body) renderGroups(body, S.groupsCache || [], S.studentsCache || []);
+    toast((res && res.error) || 'فشل التعديل', true);
+    return;
+  }
+  toast('اتحفظ تعديل الطالب');
 }
 
 async function delStudent(id, name) {
