@@ -1455,4 +1455,4 @@ function togglePublishFromModal(examId, next) {
   const m = document.getElementById('access-modal');
   if (m) m.remove();
   togglePublish(examId, next);
-  }
+}
