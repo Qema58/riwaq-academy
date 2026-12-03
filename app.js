@@ -5,6 +5,23 @@
 
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
+/* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
+const APP_BUILD = '20261203c';
+(function checkBuild(){
+  try{
+    if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
+    fetch('index.html?t=' + Date.now(), {cache:'no-store'})
+      .then(function(r){ return r.text(); })
+      .then(function(h){
+        var m = h.match(/app\.js\?v=([A-Za-z0-9._-]+)/);
+        if(m && m[1] && m[1] !== APP_BUILD){
+          sessionStorage.setItem('riwaq_reload', m[1]);
+          location.replace('index.html?v=' + encodeURIComponent(m[1]));
+        }
+      }).catch(function(){});
+  }catch(e){}
+})();
+
 const S = {
   token: localStorage.getItem('riwaq_token') || '',
   user: JSON.parse(localStorage.getItem('riwaq_user') || 'null'),
