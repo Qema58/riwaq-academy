@@ -835,38 +835,47 @@ function makeResultPdf(u, exam, sub, review) {
 
 function formatSheet(ss) {
   if (!ss) return;
+  var props = PropertiesService.getScriptProperties();
+  var key = 'fmt_' + ss.getId();
+  var last = Number(props.getProperty(key) || 0);
+  if (last && (Date.now() - last) < 6 * 3600 * 1000) return;   // مرة كل 6 ساعات بدل كل فتحة
   var names = ['Users', 'Groups', 'Exams', 'Questions', 'Submissions', 'Codes'];
   for (var n = 0; n < names.length; n++) {
     var sh = ss.getSheetByName(names[n]);
     if (!sh) continue;
     var cols = SCHEMA[names[n]].length;
     sh.setFrozenRows(1);
-    var head = sh.getRange(1, 1, 1, cols);
-    head.setBackground('#1F4D3F').setFontColor('#FFFFFF').setFontWeight('bold')
-        .setVerticalAlignment('middle').setHorizontalAlignment('center');
+    sh.getRange(1, 1, 1, cols).setBackground('#1F4D3F').setFontColor('#FFFFFF')
+      .setFontWeight('bold').setVerticalAlignment('middle').setHorizontalAlignment('center');
     sh.setRowHeight(1, 34);
-    var last = sh.getLastRow();
-    if (last > 1) {
-      var body = sh.getRange(2, 1, last - 1, cols);
-      body.setVerticalAlignment('middle');
-      sh.getRange(2, 1, last - 1, cols).setFontFamily('Arial');
-      for (var r = 2; r <= last; r++) {
-        if ((r % 2) === 0) sh.getRange(r, 1, 1, cols).setBackground('#F4F7F5');
-        else sh.getRange(r, 1, 1, cols).setBackground('#FFFFFF');
+    var lastRow = sh.getLastRow();
+    if (lastRow > 1) {
+      var body = sh.getRange(2, 1, lastRow - 1, cols);
+      body.setVerticalAlignment('middle').setFontFamily('Arial');
+      var band = [];
+      for (var r = 2; r <= lastRow; r++) {
+        var color = (r % 2) === 0 ? '#F4F7F5' : '#FFFFFF';
+        var row = [];
+        for (var c = 0; c < cols; c++) row.push(color);
+        band.push(row);
       }
+      body.setBackgrounds(band);          // نداء واحد بدل نداء لكل صف
     }
-    for (var c = 1; c <= cols; c++) sh.autoResizeColumn(c);
+    for (var c2 = 1; c2 <= cols; c2++) sh.autoResizeColumn(c2);
   }
-  // status colours on the Codes tab
   var cs = ss.getSheetByName('Codes');
-  if (cs) {
-    var rows = readRowsIn(ss, 'Codes');
-    for (var i = 0; i < rows.length; i++) {
-      var cell = cs.getRange(rows[i].__row, SCHEMA.Codes.indexOf('status') + 1);
-      if (String(rows[i].status) === 'used') cell.setBackground('#D8F0DC').setFontColor('#1E6B33');
-      else cell.setBackground('#FFF3D6').setFontColor('#8A6100');
+  if (cs && cs.getLastRow() > 1) {
+    var sc = SCHEMA.Codes.indexOf('status') + 1;
+    var vals = cs.getRange(2, sc, cs.getLastRow() - 1, 1).getValues();
+    var bgs = [], fgs = [];
+    for (var i = 0; i < vals.length; i++) {
+      var used = String(vals[i][0]) === 'used';
+      bgs.push([used ? '#D8F0DC' : '#FFF3D6']);
+      fgs.push([used ? '#1E6B33' : '#8A6100']);
     }
+    cs.getRange(2, sc, vals.length, 1).setBackgrounds(bgs).setFontColors(fgs);
   }
+  props.setProperty(key, String(Date.now()));
 }
 
 /* ------------------------------------------------------------ names */
