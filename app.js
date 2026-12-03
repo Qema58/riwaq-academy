@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ap';
+const APP_BUILD = '20261203ar';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -39,7 +39,7 @@ const READONLY = { exams: 1, groups: 1, exam: 1, results: 1, codes: 1, stats: 1,
 function clearApiCache() { for (const k in API_CACHE) delete API_CACHE[k]; }
 
 async function api(action, payload) {
-  const cacheKey = action + '|' + JSON.stringify(payload || {});
+  const cacheKey = action + '|' + (S.scope || '') + '|' + JSON.stringify(payload || {});
   if (CACHEABLE[action] && API_CACHE[cacheKey] && (Date.now() - API_CACHE[cacheKey].t) < 60000) {
     return API_CACHE[cacheKey].v;
   }
@@ -50,6 +50,7 @@ async function api(action, payload) {
 }
 
 async function apiRaw(action, payload) {
+  if (S.user && S.user.isOwner && S.scope && action !== 'teachers' && action !== 'login') payload = Object.assign({}, payload || {}, { asTeacher: S.scope });
   const body = JSON.stringify({ action: action, payload: payload || {}, token: S.token });
   try {
     const res = await fetch(API_URL, {
@@ -135,7 +136,8 @@ function topbar() {
 }
 
 function logout() {
-  S.token = ''; S.user = null;
+  S.token = ''; S.user = null; S.scope = ''; S.teachersCache = null; S._scopeApplied = null; S.exams = []; S.groupsCache = null; S.studentsCache = null;
+  localStorage.removeItem('riwaq_scope');
   localStorage.removeItem('riwaq_token');
   localStorage.removeItem('riwaq_user');
   location.hash = '#/';
@@ -146,7 +148,7 @@ function logout() {
 
 /* تحميل مسبق في الخلفية: أول ما يفتح المعلم أي تبويب يلاقيه جاهز */
 function prefetch() {
-  if (!S.user || S.user.role !== 'teacher') return;
+  if (!S.user || S.user.role !== 'teacher' || S.user.isOwner) return;
   api('groups').then(function (r) { if (r && r.groups) S.groupsCache = r.groups; }).catch(function () {});
   api('students').then(function (r) { if (r && r.students) S.studentsCache = r.students; }).catch(function () {});
   api('results').then(function (r) { if (r && r.results) S.resultsCache = r.results; }).catch(function () {});
@@ -516,7 +518,38 @@ function renderResult(r) {
 }
 
 /* ---------------------------------------------------------- teacher dashboard */
+function scopeAllowed(tab) { return tab === 'overview' || tab === 'results'; }
+async function ownerPrepare() {
+  if (!S.teachersCache) {
+    const tr = await api('teachers');
+    S.teachersCache = (tr && tr.teachers) || [];
+  }
+  const list = S.teachersCache.filter(function (t) { return !t.isOwner; });
+  let sc = S.scope || localStorage.getItem('riwaq_scope') || 'all';
+  if (sc !== 'all' && !S.teachersCache.some(function (t) { return t.id === sc; })) sc = 'all';
+  if (sc === 'all' && !scopeAllowed(S.teacherTab)) {
+    const best = list.slice().sort(function (x, y) { return (y.exams + y.students) - (x.exams + x.students); })[0] || S.teachersCache[0];
+    sc = best ? best.id : 'all';
+  }
+  if (S._scopeApplied !== sc) { S.exams = []; S.groupsCache = null; S.studentsCache = null; S.resultsCache = null; clearApiCache(); S._scopeApplied = sc; }
+  S.scope = sc;
+}
+function setScope(id) {
+  S.scope = id; localStorage.setItem('riwaq_scope', id);
+  renderDashboard();
+}
+function scopeBarHtml() {
+  const chips = [];
+  if (scopeAllowed(S.teacherTab)) chips.push('<button class="btn btn-sm ' + (S.scope === 'all' ? 'btn-primary' : 'btn-ghost') + '" onclick="setScope(\'all\')">كل الأكاديمية</button>');
+  S.teachersCache.forEach(function (t) {
+    const n = S.teacherTab === 'groups' ? ' · ' + (t.groups || 0) + ' مجموعة' : (S.teacherTab === 'exams' ? ' · ' + (t.exams || 0) + ' امتحان' : ' · ' + (t.students || 0) + ' طالب');
+    chips.push('<button class="btn btn-sm ' + (S.scope === t.id ? 'btn-primary' : 'btn-ghost') + '" onclick="setScope(\'' + esc(t.id) + '\')">' + esc(t.name) + n + '</button>');
+  });
+  return '<div class="row-flex" style="margin:0 0 14px;flex-wrap:wrap;gap:8px"><b style="margin-inline-end:6px">المدرس:</b>' + chips.join('') + '</div>';
+}
+
 async function renderDashboard() {
+  if (S.user && S.user.isOwner) await ownerPrepare();
   const hadExams = !!(S.exams && S.exams.length);
   if (!hadExams) view().innerHTML = '<section class="section"><div class="wrap"><p class="hint">بيتحمّل…</p></div></section>';
   if (!hadExams) {
@@ -537,9 +570,10 @@ async function renderDashboard() {
   }).join('');
   view().innerHTML =
     '<section class="section"><div class="wrap">' +
-      '<div class="section-head"><div><h2>لوحة المعلم</h2>' +
-        '<p>مرحباً ' + esc(S.user.name) + ' — إدارة الامتحانات والنتائج.</p></div></div>' +
+      '<div class="section-head"><div><h2>' + (S.user.isOwner ? 'لوحة المدير' : 'لوحة المعلم') + '</h2>' +
+        '<p>مرحباً ' + esc(S.user.name) + ' — ' + (S.user.isOwner ? 'كل الأكاديمية: المدرسين والطلاب والامتحانات والنتائج.' : 'إدارة الامتحانات والنتائج.') + '</p></div></div>' +
       '<div class="tabs">' + tabHtml + '</div>' +
+      (S.user.isOwner ? scopeBarHtml() : '') +
       '<div id="tab-body"><p class="hint">…</p></div>' +
     '</div></section>';
   if (S.teacherTab === 'overview') return tabOverview();
