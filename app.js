@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ai';
+const APP_BUILD = '20261203aj';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1074,14 +1074,14 @@ function pickGroup(id) {
   if (body && S.groupsCache && S.studentsCache) renderGroups(body, S.groupsCache, S.studentsCache);
 }
 
-function openSimpleModal(id, title, inputId, placeholder, hint, okLabel, okFn) {
+function openSimpleModal(id, title, inputId, placeholder, hint, okLabel, okFn, closeLabel) {
   const html = '<div class="modal-bg" id="' + id + '"><div class="modal" style="max-width:440px">' +
     '<div class="row-flex" style="justify-content:space-between;align-items:center;margin-bottom:12px"><h3>' + title + '</h3>' +
     '<button class="btn btn-ghost btn-sm" aria-label="إغلاق" onclick="document.getElementById(\'' + id + '\').remove()" style="font-size:18px;line-height:1;padding:4px 10px">✕</button></div>' +
     '<div class="field"><input class="input" id="' + inputId + '" placeholder="' + placeholder + '" autocomplete="off"></div>' +
-    (hint ? '<div class="hint" style="margin-bottom:8px">' + hint + '</div>' : '') +
+    (hint ? '<div class="hint" id="' + id + '-hint" style="margin-bottom:8px">' + hint + '</div>' : '') +
     '<div class="modal-actions"><button class="btn btn-primary" id="' + id + '-ok">' + okLabel + '</button>' +
-    '<button class="btn btn-ghost" onclick="document.getElementById(\'' + id + '\').remove()">إلغاء</button></div>' +
+    '<button class="btn btn-ghost" onclick="document.getElementById(\'' + id + '\').remove()">' + (closeLabel || 'إلغاء') + '</button></div>' +
     '</div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
   const inp = document.getElementById(inputId);
@@ -1102,8 +1102,9 @@ function openAddStudent(gid) {
     const v = document.getElementById('add-name-' + gid).value.trim();
     if (!v) { toast('اكتب اسم الطالب', true); return; }
     addStudentToGroup(gid);
-    const m = document.getElementById('addst-modal'); if (m) m.remove();
-  });
+    const i2 = document.getElementById('add-name-' + gid); if (i2) { i2.value = ''; i2.focus(); }
+    const h = document.getElementById('addst-modal-hint'); if (h) { h.textContent = '✓ اتضاف «' + v + '» — اكتب اسم طالب تاني أو اضغط إغلاق.'; h.style.color = '#0f5c4a'; }
+  }, 'إغلاق');
 }
 
 function addGroup() {
