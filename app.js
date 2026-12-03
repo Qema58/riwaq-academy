@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203e';
+const APP_BUILD = '20261203f';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -31,7 +31,23 @@ const S = {
 };
 
 /* ---------------------------------------------------------- api client */
+const API_CACHE = {};
+const CACHEABLE = { exams: 1, groups: 1 };
+const READONLY = { exams: 1, groups: 1, exam: 1, results: 1, codes: 1, stats: 1, init: 1, me: 1, myExams: 1, teachers: 1 };
+function clearApiCache() { for (const k in API_CACHE) delete API_CACHE[k]; }
+
 async function api(action, payload) {
+  const cacheKey = action + '|' + JSON.stringify(payload || {});
+  if (CACHEABLE[action] && API_CACHE[cacheKey] && (Date.now() - API_CACHE[cacheKey].t) < 90000) {
+    return API_CACHE[cacheKey].v;
+  }
+  const out = await apiRaw(action, payload);
+  if (CACHEABLE[action]) API_CACHE[cacheKey] = { t: Date.now(), v: out };
+  if (!READONLY[action]) clearApiCache();
+  return out;
+}
+
+async function apiRaw(action, payload) {
   const body = JSON.stringify({ action: action, payload: payload || {}, token: S.token });
   try {
     const res = await fetch(API_URL, {
@@ -1253,4 +1269,4 @@ function exportResultsXlsx() {
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast('اتحمّل ملف النتائج');
-       }
+}
