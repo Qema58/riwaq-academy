@@ -47,7 +47,7 @@
 
 <main class="adm-wrap">
   <h1 style="font-size:24px;margin:8px 0 4px">إدارة المعلمين</h1>
-  <p class="adm-sub">الصفحة دي لمالك الأكاديمية بس. من هنا تضيف معلم، والنظام يعمل له اسم مستخدم وكلمة سر.</p>
+  <p class="adm-sub">الصفحة دي لمالك الأكاديمية بس. من هنا تضيف مدرس، والنظام يعمل له اسم مستخدم وكلمة سر.</p>
 
   <section class="adm-card" id="loginCard" hidden>
     <h2>دخول المالك</h2>
@@ -60,19 +60,11 @@
     <div class="adm-msg" id="lgMsg"></div>
   </section>
 
-  <section class="adm-card" id="addCard" hidden>
-    <h2>+ إضافة معلم جديد</h2>
-    <p class="adm-sub">اكتب اسم المعلم بس — الباقي بيتولد تلقائيًا.</p>
-    <div class="adm-row">
-      <input id="tName" placeholder="مثال: أ. خالد إبراهيم">
-      <button class="adm-btn" id="addBtn">+ إضافة معلم</button>
-    </div>
-    <div class="adm-out" id="addOut" hidden></div>
-    <div class="adm-msg" id="addMsg"></div>
-  </section>
-
   <section class="adm-card" id="listCard" hidden>
-    <h2>المعلمون</h2>
+    <div class="adm-row" style="justify-content:space-between;margin-bottom:4px">
+      <h2 style="margin:0">المعلمون</h2>
+      <button class="adm-btn" id="openAdd">+ إضافة مدرس</button>
+    </div>
     <p class="adm-sub">كل معلم ليه طلابه ومجموعاته وامتحاناته لوحده.</p>
     <table class="adm-t">
       <thead><tr><th>المعلم</th><th>اسم المستخدم</th><th>طلاب</th><th>مجموعات</th><th>الحالة</th><th></th></tr></thead>
@@ -107,14 +99,12 @@ function msg(el, text, kind) {
 
 function showLoggedIn() {
   $('loginCard').hidden = true;
-  $('addCard').hidden = false;
   $('listCard').hidden = false;
   loadTeachers();
 }
 
 function showLogin(why) {
   $('loginCard').hidden = false;
-  $('addCard').hidden = true;
   $('listCard').hidden = true;
   if (why) msg($('lgMsg'), why, 'err');
 }
@@ -154,29 +144,55 @@ $('lgBtn').onclick = async function () {
   }
 };
 
-$('addBtn').onclick = async function () {
-  const name = $('tName').value.trim();
-  if (!name) { msg($('addMsg'), 'اكتب اسم المعلم', 'err'); return; }
-  this.disabled = true;
-  msg($('addMsg'), 'بيعمل الحساب…');
-  try {
-    const r = await api('addTeacher', { name: name });
-    if (!r.ok) { msg($('addMsg'), r.error || 'معرفتش أضيف المعلم', 'err'); return; }
-    msg($('addMsg'), '');
-    $('tName').value = '';
-    const out = $('addOut');
-    out.hidden = false;
-    out.innerHTML =
-      '<div>اتعمل حساب <b style="font-family:inherit">' + esc(r.teacher.name) + '</b></div>' +
-      '<div>اسم المستخدم: <b>' + esc(r.teacher.username) + '</b></div>' +
-      '<div>كلمة السر: <b>' + esc(r.teacher.password) + '</b></div>' +
-      '<div style="color:#6B7A73;font-size:13px;margin-top:6px">سلّم البيانات دي للمعلم.</div>';
-    loadTeachers();
-  } catch (e) {
-    msg($('addMsg'), 'مشكلة في الاتصال، جرّب تاني', 'err');
-  } finally {
-    this.disabled = false;
-  }
+function closeAddModal() { const m = document.getElementById('addTeacherModal'); if (m) m.remove(); }
+$('openAdd').onclick = function () {
+  closeAddModal();
+  const m = document.createElement('div');
+  m.className = 'modal-bg';
+  m.id = 'addTeacherModal';
+  m.innerHTML =
+    '<div class="modal" style="max-width:460px">' +
+      '<button class="modal-x" type="button" aria-label="إغلاق" id="atX">&times;</button>' +
+      '<h3>إضافة مدرس</h3>' +
+      '<div class="field"><input class="input" id="tName" placeholder="اسم المدرس (مثال: أ. خالد إبراهيم)" autocomplete="off" style="width:100%;padding:11px 13px;border:1px solid #DDD6C8;border-radius:10px;font-family:inherit;font-size:15px"></div>' +
+      '<div class="hint" style="margin:8px 0;color:#6B7A73;font-size:13px">اسم المستخدم وكلمة السر بيتولّدوا تلقائي.</div>' +
+      '<div class="adm-out" id="addOut" hidden></div>' +
+      '<div class="adm-msg" id="addMsg"></div>' +
+      '<div class="modal-actions"><button class="adm-btn" id="addBtn">إضافة</button>' +
+      '<button class="adm-btn ghost" id="atClose">إغلاق</button></div>' +
+    '</div>';
+  document.body.appendChild(m);
+  $('atX').onclick = closeAddModal;
+  $('atClose').onclick = closeAddModal;
+  m.addEventListener('mousedown', function (e) { if (e.target === m) closeAddModal(); });
+  document.addEventListener('keydown', function esc2(e) { if (e.key === 'Escape') { closeAddModal(); document.removeEventListener('keydown', esc2); } });
+  $('tName').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('addBtn').click(); });
+  $('addBtn').onclick = async function () {
+    const name = $('tName').value.trim();
+    if (!name) { msg($('addMsg'), 'اكتب اسم المدرس', 'err'); return; }
+    this.disabled = true;
+    msg($('addMsg'), 'بيعمل الحساب…');
+    try {
+      const r = await api('addTeacher', { name: name });
+      if (!r.ok) { msg($('addMsg'), r.error || 'معرفتش أضيف المدرس', 'err'); return; }
+      msg($('addMsg'), '');
+      $('tName').value = '';
+      const out = $('addOut');
+      out.hidden = false;
+      out.innerHTML =
+        '<div>اتعمل حساب <b style="font-family:inherit">' + esc(r.teacher.name) + '</b></div>' +
+        '<div>اسم المستخدم: <b>' + esc(r.teacher.username) + '</b></div>' +
+        '<div>كلمة السر: <b>' + esc(r.teacher.password) + '</b></div>' +
+        '<div style="color:#6B7A73;font-size:13px;margin-top:6px">سلّم البيانات دي للمدرس. تقدر تضيف مدرس تاني أو تقفل.</div>';
+      $('tName').focus();
+      loadTeachers();
+    } catch (e) {
+      msg($('addMsg'), 'مشكلة في الاتصال، جرّب تاني', 'err');
+    } finally {
+      this.disabled = false;
+    }
+  };
+  setTimeout(function () { $('tName').focus(); }, 50);
 };
 
 function esc(s) {
