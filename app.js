@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203g';
+const APP_BUILD = '20261203h';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -827,23 +827,18 @@ function exportCsv() {
   a.click();
 }
 
-async function tabGroups() {
-  const body = document.getElementById('tab-body');
-  const gres = await api('groups');
-  const groups = (gres && gres.groups) || [];
-  const sres = await api('students');
-  const students = (sres && sres.students) || [];
+function renderGroups(body, groups, students) {
   const cards = groups.map(function (g) {
     const kids = students.filter(function (s) { return String(s.groupId) === String(g.id); });
     const rows = kids.map(function (s) {
-      return '<tr><td>' + esc(s.name) + '</td>' +
+      return '<tr id="st-' + esc(s.id) + '"><td>' + esc(s.name) + '</td>' +
         '<td class="mono">' + esc(s.username) + '</td>' +
         '<td class="mono">' + esc(s.password || '') + '</td>' +
         '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
     }).join('') || '<tr><td colspan="4" class="hint">مفيش طلاب في المجموعة دي لسه.</td></tr>';
     return '<div class="card" style="padding:18px;margin-bottom:16px">' +
       '<div class="row-flex" style="justify-content:space-between">' +
-        '<h3 style="font-size:18px">' + esc(g.name) + ' <span class="chip">' + kids.length + ' طالب</span></h3>' +
+        '<h3 style="font-size:18px">' + esc(g.name) + ' <span class="chip" id="cnt-' + esc(g.id) + '">' + kids.length + ' طالب</span></h3>' +
         (g.id === 'g-default' ? '' : '<button class="btn btn-danger btn-sm" onclick="delGroup(\'' + g.id + '\',\'' + esc(g.name).replace(/'/g, '') + '\')">حذف المجموعة</button>') +
       '</div>' +
       '<div class="row-flex" style="margin:12px 0">' +
@@ -852,7 +847,7 @@ async function tabGroups() {
         '<span class="hint">اسم المستخدم وكلمة السر بيتولّدوا تلقائي.</span>' +
       '</div>' +
       '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة السر</th><th></th></tr></thead>' +
-      '<tbody>' + rows + '</tbody></table></div>' +
+      '<tbody id="kids-' + esc(g.id) + '">' + rows + '</tbody></table></div>' +
     '</div>';
   }).join('') || '<div class="empty">مفيش مجموعات — اعمل مجموعة جديدة من فوق.</div>';
   body.innerHTML =
@@ -865,35 +860,54 @@ async function tabGroups() {
     '</div>' + cards;
 }
 
-async function addGroup() {
-  const el = document.getElementById('grp-name');
-  const name = el.value.trim();
-  if (!name) { toast('اكتب اسم المجموعة', true); return; }
-  const res = await api('saveGroup', { name: name });
-  if (!res || !res.ok) { toast((res && res.error) || 'فشل إنشاء المجموعة', true); return; }
-  toast('المجموعة اتعملت');
-  tabGroups();
-}
-
-async function delGroup(id, name) {
-  if (!confirm('تحذف مجموعة "' + name + '"؟ الطلاب هيتنقلوا للمجموعة الافتراضية.')) return;
-  const res = await api('deleteGroup', { id: id });
-  if (!res || !res.ok) { toast((res && res.error) || 'فشل الحذف', true); return; }
-  toast('المجموعة اتحذفت');
-  tabGroups();
+async function tabGroups() {
+  const body = document.getElementById('tab-body');
+  const haveCache = S.groupsCache && S.studentsCache;
+  if (haveCache) renderGroups(body, S.groupsCache, S.studentsCache);
+  else body.innerHTML = '<div class="card" style="padding:18px"><span class="hint">بيتحمّل…</span></div>';
+  const [gres, sres] = await Promise.all([api('groups'), api('students')]);
+  const groups = (gres && gres.groups) || [];
+  const students = (sres && sres.students) || [];
+  S.groupsCache = groups; S.studentsCache = students;
+  renderGroups(body, groups, students);
 }
 
 async function addStudentToGroup(groupId) {
   const el = document.getElementById('add-name-' + groupId);
   const name = el.value.trim();
   if (!name) { toast('اكتب اسم الطالب', true); return; }
-  el.disabled = true;
-  const res = await api('addUser', { name: name, groupId: groupId, role: 'student' });
-  el.disabled = false;
-  if (!res || !res.ok) { toast((res && res.error) || 'فشلت الإضافة', true); return; }
   el.value = '';
-  showCreds(res.user);
-  tabGroups();
+  const tbody = document.getElementById('kids-' + groupId);
+  const tmpId = 'tmp-' + Date.now();
+  if (tbody) {
+    const emptyRow = tbody.querySelector('td[colspan]');
+    if (emptyRow) emptyRow.parentElement.remove();
+    tbody.insertAdjacentHTML('beforeend',
+      '<tr id="st-' + tmpId + '" style="opacity:.6"><td>' + esc(name) + '</td>' +
+      '<td class="mono">…</td><td class="mono">…</td>' +
+      '<td><span class="chip">بيتسجل…</span></td></tr>');
+    const cnt = document.getElementById('cnt-' + groupId);
+    if (cnt) cnt.textContent = ((parseInt(cnt.textContent, 10) || 0) + 1) + ' طالب';
+  }
+  const res = await api('addUser', { name: name, groupId: groupId, role: 'student' });
+  const row = document.getElementById('st-' + tmpId);
+  if (!res || !res.ok) {
+    if (row) row.remove();
+    const cnt = document.getElementById('cnt-' + groupId);
+    if (cnt) cnt.textContent = Math.max(0, (parseInt(cnt.textContent, 10) || 1) - 1) + ' طالب';
+    toast((res && res.error) || 'فشلت الإضافة', true);
+    return;
+  }
+  const u = res.user;
+  if (row) {
+    row.id = 'st-' + u.id;
+    row.style.opacity = '1';
+    row.innerHTML = '<td>' + esc(u.name) + '</td><td class="mono">' + esc(u.username) + '</td>' +
+      '<td class="mono">' + esc(u.password || '') + '</td>' +
+      '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + u.id + '\',\'' + esc(u.name).replace(/'/g, '') + '\')">حذف</button></td>';
+  }
+  if (S.studentsCache) S.studentsCache.push({ id: u.id, name: u.name, username: u.username, password: u.password, groupId: u.groupId });
+  showCreds(u);
 }
 
 function showCreds(u) {
@@ -928,10 +942,23 @@ function copyVal(id, btn) {
 
 async function delStudent(id, name) {
   if (!confirm('تحذف الطالب "' + name + '"؟')) return;
+  const row = document.getElementById('st-' + id);
+  const parent = row ? row.parentElement : null;
+  const nextSib = row ? row.nextElementSibling : null;
+  if (row) row.remove();
+  if (S.studentsCache) S.studentsCache = S.studentsCache.filter(function (s) { return String(s.id) !== String(id); });
   const res = await api('deleteUser', { id: id });
-  if (!res || !res.ok) { toast('فشل الحذف', true); return; }
+  if (!res || !res.ok) {
+    if (parent) {
+      const tr = document.createElement('tr');
+      tr.id = 'st-' + id;
+      tr.innerHTML = '<td>' + esc(name) + '</td><td colspan="3" class="hint">فشل الحذف — الطالب موجود</td>';
+      if (nextSib) parent.insertBefore(tr, nextSib); else parent.appendChild(tr);
+    }
+    toast('فشل الحذف', true);
+    return;
+  }
   toast('اتحذف');
-  tabGroups();
 }
 
 /* ---------------------------------------------------------- boot */
@@ -1287,4 +1314,4 @@ function exportResultsXlsx() {
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast('اتحمّل ملف النتائج');
-         }
+       }
