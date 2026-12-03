@@ -11,13 +11,19 @@
 var SECRET = 'riwaq-academy-2026-secret-key';
 var DB_NAME = 'Riwaq Academy DB';
 
+var MASTER_SCHEMA = {
+  Teachers:     ['id', 'username', 'password', 'name', 'sheetId', 'createdAt'],
+  StudentIndex: ['username', 'teacherId', 'userId']
+};
+
 var SCHEMA = {
-  Users:       ['id', 'username', 'password', 'name', 'role', 'level', 'createdAt'],
+  Users:       ['id', 'username', 'password', 'name', 'role', 'level', 'createdAt', 'groupId'],
   Exams:       ['id', 'title', 'level', 'description', 'durationMin', 'published', 'createdAt'],
   Questions:   ['examId', 'idx', 'text', 'c1', 'c2', 'c3', 'c4', 'correct', 'points'],
   Submissions: ['id', 'examId', 'examTitle', 'userId', 'userName', 'score', 'total', 'percent',
                 'startedAt', 'submittedAt', 'events', 'answers'],
-  Settings:    ['key', 'value']
+  Settings:    ['key', 'value'],
+  Groups:      ['id', 'name', 'teacherId', 'createdAt']
 };
 
 /* ---------------------------------------------------------------- entry points */
@@ -56,84 +62,258 @@ function dispatch(action, p, token) {
   switch (action) {
     case 'init':        return apiInit();
     case 'login':       return apiLogin(p);
-    case 'me':          return apiMe(token);
-    case 'exams':       return apiExams(token);
-    case 'exam':        return apiExam(p, token);
-    case 'submit':      return apiSubmit(p, token);
-    case 'myResults':   return apiMyResults(token);
-    case 'saveExam':    return requireTeacher(token, function () { return apiSaveExam(p); });
-    case 'deleteExam':  return requireTeacher(token, function () { return apiDeleteExam(p); });
-    case 'results':     return requireTeacher(token, function () { return apiResults(p); });
-    case 'students':    return requireTeacher(token, function () { return apiStudents(); });
-    case 'addUser':     return requireTeacher(token, function () { return apiAddUser(p); });
-    case 'deleteUser':  return requireTeacher(token, function () { return apiDeleteUser(p); });
-    case 'stats':       return requireTeacher(token, function () { return apiStats(); });
+    case 'me':          return asUser(token, function (u) { return apiMe(u); });
+
+    /* ---- student + shared ---- */
+    case 'exams':       return asUser(token, function (u) { return apiExams(u); });
+    case 'exam':        return asUser(token, function (u) { return apiExam(p, u); });
+    case 'submit':      return asUser(token, function (u) { return apiSubmit(p, u); });
+    case 'myResults':   return asUser(token, function (u) { return apiMyResults(u); });
+
+    /* ---- teacher only (scoped to their own sheet) ---- */
+    case 'saveExam':    return asTeacher(token, function () { return apiSaveExam(p); });
+    case 'deleteExam':  return asTeacher(token, function () { return apiDeleteExam(p); });
+    case 'results':     return asTeacher(token, function () { return apiResults(p); });
+    case 'students':    return asTeacher(token, function () { return apiStudents(p); });
+    case 'groups':      return asTeacher(token, function () { return apiGroups(); });
+    case 'saveGroup':   return asTeacher(token, function () { return apiSaveGroup(p); });
+    case 'deleteGroup': return asTeacher(token, function () { return apiDeleteGroup(p); });
+    case 'addUser':     return asTeacher(token, function () { return apiAddUser(p); });
+    case 'deleteUser':  return asTeacher(token, function () { return apiDeleteUser(p); });
+    case 'stats':       return asTeacher(token, function () { return apiStats(); });
+    case 'teachers':    return asTeacher(token, function () { return apiTeachers(); });
+    case 'addTeacher':  return asTeacher(token, function () { return apiAddTeacher(p); });
     default:            return { ok: false, error: 'أكشن غير معروف: ' + action };
   }
 }
 
 /* ---------------------------------------------------------------------- auth */
 
-function tokenFor(user) {
+function tokenFor(teacherId, user) {
+  var raw = String(teacherId) + '|' + String(user.id) + '|' + String(user.username);
   var sig = Utilities.base64Encode(
-    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, user.id + '|' + user.username + '|' + SECRET)
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw + '|' + SECRET)
   ).replace(/[^A-Za-z0-9]/g, '').substring(0, 24);
-  return user.id + '.' + sig;
+  return Utilities.base64Encode(raw).replace(/[^A-Za-z0-9]/g, '') + '.' + sig;
 }
 
 function userFromToken(token) {
   if (!token || token.indexOf('.') < 0) return null;
-  var id = token.split('.')[0];
-  var users = readRows('Users');
+  var head = token.split('.')[0];
+  var raw;
+  try { raw = Utilities.newBlob(Utilities.base64Decode(head)).getDataAsString(); } catch (e) { return null; }
+  var bits = raw.split('|');
+  if (bits.length < 3) return null;
+  var teacherId = bits[0];
+  var t = teacherById(teacherId);
+  if (!t) return null;
+  var ss = openTeacherSheet(t);
+  if (!ss) return null;
+  var users = readRowsIn(ss, 'Users');
   for (var i = 0; i < users.length; i++) {
-    if (String(users[i].id) === String(id) && tokenFor(users[i]) === token) return users[i];
+    if (String(users[i].id) === String(bits[1]) && tokenFor(teacherId, users[i]) === token) {
+      var u = users[i];
+      u.teacherId = teacherId;
+      u.teacherName = t.name;
+      u.sheetId = t.sheetId;
+      return u;
+    }
   }
   return null;
 }
 
-function requireTeacher(token, fn) {
+function asUser(token, fn) {
+  var u = userFromToken(token);
+  if (!u) return { ok: false, error: 'الجلسة انتهت، سجّل الدخول تاني' };
+  CUR_SS = SpreadsheetApp.openById(u.sheetId);
+  CUR_TEACHER = u.teacherId;
+  return fn(u);
+}
+
+function asTeacher(token, fn) {
   var u = userFromToken(token);
   if (!u) return { ok: false, error: 'الجلسة انتهت، سجّل الدخول تاني' };
   if (u.role !== 'teacher' && u.role !== 'admin') return { ok: false, error: 'الصفحة دي للمعلمين بس' };
-  return fn();
+  CUR_SS = SpreadsheetApp.openById(u.sheetId);
+  CUR_TEACHER = u.teacherId;
+  return fn(u);
 }
 
 /* ----------------------------------------------------------------- API parts */
 
 function apiInit() {
+  var teachers = ensureTeachers();
+  var first = teacherById(teachers[0].id);
+  CUR_SS = SpreadsheetApp.openById(first.sheetId);
   var users = readRows('Users');
-  if (users.length === 0) seed();
+  if (users.length === 0) seed(true);
   var s = settings();
-  return { ok: true, academy: s, seeded: users.length === 0 };
+  return { ok: true, academy: s, seeded: users.length === 0, teachers: teachers.length };
+}
+
+/* ------------------------------------------------ teachers + their sheets */
+
+function teacherById(id) {
+  var list = masterRows('Teachers');
+  for (var i = 0; i < list.length; i++) if (String(list[i].id) === String(id)) return list[i];
+  return null;
+}
+
+function teacherByUsername(username) {
+  var u = String(username || '').trim().toLowerCase();
+  var list = masterRows('Teachers');
+  for (var i = 0; i < list.length; i++) if (String(list[i].username).toLowerCase() === u) return list[i];
+  return null;
+}
+
+/* Creates the teacher's own spreadsheet the first time it is needed. */
+function openTeacherSheet(t) {
+  if (t.sheetId) {
+    try { return SpreadsheetApp.openById(t.sheetId); } catch (e) { /* recreate */ }
+  }
+  var ss = SpreadsheetApp.create('Riwaq — ' + (t.name || t.username));
+  var first = ss.getSheets()[0];
+  first.setName('Users');
+  first.getRange(1, 1, 1, SCHEMA.Users.length).setValues([SCHEMA.Users]);
+  var rows = masterRows('Teachers');
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i].id) === String(t.id)) {
+      masterSheet('Teachers').getRange(rows[i].__row, 5).setValue(ss.getId());
+    }
+  }
+  t.sheetId = ss.getId();
+  var prev = CUR_SS;
+  CUR_SS = ss;
+  seed(false);
+  CUR_SS = prev;
+  return ss;
+}
+
+function ensureTeachers() {
+  var list = masterRows('Teachers');
+  if (list.length) return list;
+  var now = new Date().toISOString();
+  var master = masterDb();
+  masterAppend('Teachers', {
+    id: 't-1', username: 'ustaz.ahmed', password: 'Riwaq@2026',
+    name: 'أ. أحمد سامي', sheetId: master.getId(), createdAt: now
+  });
+  masterAppend('Teachers', {
+    id: 't-2', username: 'ustaza.mona', password: 'Riwaq@2026',
+    name: 'أ. منى عبد الله', sheetId: '', createdAt: now
+  });
+  return masterRows('Teachers');
+}
+
+function apiTeachers() {
+  ensureTeachers();
+  var list = masterRows('Teachers');
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var students = 0, groups = 0;
+    try {
+      var ss = SpreadsheetApp.openById(list[i].sheetId || masterDb().getId());
+      students = readRowsIn(ss, 'Users').filter(function (u) { return u.role === 'student'; }).length;
+      groups = readRowsIn(ss, 'Groups').length;
+    } catch (e) {}
+    out.push({ id: list[i].id, name: list[i].name, username: list[i].username, students: students, groups: groups });
+  }
+  return { ok: true, teachers: out };
+}
+
+function apiAddTeacher(p) {
+  ensureTeachers();
+  var name = String(p.name || '').trim();
+  if (!name) return { ok: false, error: 'اكتب اسم المعلم' };
+  var username = String(p.username || '').trim().toLowerCase();
+  if (!username) username = uniqueUsername(slugify(name));
+  if (teacherByUsername(username)) return { ok: false, error: 'اسم المستخدم ده موجود بالفعل' };
+  var password = String(p.password || '').trim() || genPassword();
+  var id = 't-' + new Date().getTime();
+  masterAppend('Teachers', {
+    id: id, username: username, password: password, name: name,
+    sheetId: '', createdAt: new Date().toISOString()
+  });
+  var t = teacherById(id);
+  var ss = openTeacherSheet(t);       // creates their own sheet now
+  var prev = CUR_SS;
+  CUR_SS = ss;
+  ensureDefaults();
+  CUR_SS = prev;
+  return {
+    ok: true,
+    teacher: { id: id, name: name, username: username, password: password },
+    sheetUrl: ss.getUrl()
+  };
 }
 
 function apiLogin(p) {
   var username = String(p.username || '').trim().toLowerCase();
   var password = String(p.password || '');
   if (!username || !password) return { ok: false, error: 'اكتب اسم المستخدم وكلمة السر' };
-  var users = readRows('Users');
-  for (var i = 0; i < users.length; i++) {
-    var u = users[i];
-    if (String(u.username).toLowerCase() === username && String(u.password) === password) {
+
+  // 1) teacher — from the master registry
+  var teachers = ensureTeachers();
+  for (var i = 0; i < teachers.length; i++) {
+    var t = teachers[i];
+    if (String(t.username).toLowerCase() === username && String(t.password) === password) {
+      var ss = openTeacherSheet(t);
+      var row = { id: t.id, username: t.username, name: t.name, role: 'teacher', level: '' };
       return {
         ok: true,
-        token: tokenFor(u),
-        user: { id: u.id, username: u.username, name: u.name, role: u.role, level: u.level }
+        token: tokenFor(t.id, row),
+        user: { id: t.id, username: t.username, name: t.name, role: 'teacher', level: '', teacherName: t.name }
       };
+    }
+  }
+
+  // 2) student — look them up in the index, then in each teacher's sheet
+  var idx = masterRows('StudentIndex');
+  var order = [];
+  for (var k = 0; k < idx.length; k++) {
+    if (String(idx[k].username).toLowerCase() === username) order.push(idx[k].teacherId);
+  }
+  for (var m = 0; m < teachers.length; m++) {
+    if (order.indexOf(teachers[m].id) < 0) order.push(teachers[m].id);
+  }
+  for (var n = 0; n < order.length; n++) {
+    var tt = teacherById(order[n]);
+    if (!tt) continue;
+    var sh = null;
+    try { sh = SpreadsheetApp.openById(tt.sheetId); } catch (e) { continue; }
+    var users = readRowsIn(sh, 'Users');
+    for (var q = 0; q < users.length; q++) {
+      var u = users[q];
+      if (u.role === 'teacher' || u.role === 'admin') continue;
+      if (String(u.username).toLowerCase() === username && String(u.password) === password) {
+        indexStudent(u.username, tt.id, u.id);
+        return {
+          ok: true,
+          token: tokenFor(tt.id, u),
+          user: { id: u.id, username: u.username, name: u.name, role: 'student', level: u.level }
+        };
+      }
     }
   }
   return { ok: false, error: 'اسم المستخدم أو كلمة السر غلط' };
 }
 
-function apiMe(token) {
-  var u = userFromToken(token);
-  if (!u) return { ok: false, error: 'الجلسة انتهت' };
+function indexStudent(username, teacherId, userId) {
+  var idx = masterRows('StudentIndex');
+  for (var i = 0; i < idx.length; i++) {
+    if (String(idx[i].username).toLowerCase() === String(username).toLowerCase()) {
+      masterSheet('StudentIndex').getRange(idx[i].__row, 2, 1, 2).setValues([[teacherId, userId]]);
+      return;
+    }
+  }
+  masterAppend('StudentIndex', { username: username, teacherId: teacherId, userId: userId });
+}
+
+function apiMe(u) {
   return { ok: true, user: { id: u.id, username: u.username, name: u.name, role: u.role, level: u.level } };
 }
 
-function apiExams(token) {
-  var u = userFromToken(token);
-  if (!u) return { ok: false, error: 'الجلسة انتهت' };
+function apiExams(u) {
   var isTeacher = (u.role === 'teacher' || u.role === 'admin');
   var exams = readRows('Exams');
   var questions = readRows('Questions');
@@ -162,9 +342,7 @@ function apiExams(token) {
   return { ok: true, exams: out };
 }
 
-function apiExam(p, token) {
-  var u = userFromToken(token);
-  if (!u) return { ok: false, error: 'الجلسة انتهت' };
+function apiExam(p, u) {
   var isTeacher = (u.role === 'teacher' || u.role === 'admin');
   var exams = readRows('Exams');
   var exam = null;
@@ -197,9 +375,7 @@ function apiExam(p, token) {
   };
 }
 
-function apiSubmit(p, token) {
-  var u = userFromToken(token);
-  if (!u) return { ok: false, error: 'الجلسة انتهت' };
+function apiSubmit(p, u) {
   var examId = String(p.examId || '');
   var exams = readRows('Exams');
   var exam = null;
@@ -248,9 +424,7 @@ function apiSubmit(p, token) {
   };
 }
 
-function apiMyResults(token) {
-  var u = userFromToken(token);
-  if (!u) return { ok: false, error: 'الجلسة انتهت' };
+function apiMyResults(u) {
   var subs = readRows('Submissions');
   var out = [];
   for (var i = 0; i < subs.length; i++) {
@@ -322,31 +496,162 @@ function apiResults(p) {
   return { ok: true, results: out };
 }
 
-function apiStudents() {
+function apiStudents(p) {
+  ensureDefaults();
   var users = readRows('Users');
+  var groups = readRows('Groups');
+  var names = {};
+  for (var g = 0; g < groups.length; g++) names[groups[g].id] = groups[g].name;
   var out = [];
   for (var i = 0; i < users.length; i++) {
     if (users[i].role !== 'student') continue;
-    out.push({ id: users[i].id, username: users[i].username, name: users[i].name, level: users[i].level });
+    if (p && p.groupId && String(users[i].groupId) !== String(p.groupId)) continue;
+    out.push({
+      id: users[i].id, username: users[i].username, password: users[i].password,
+      name: users[i].name, level: users[i].level,
+      groupId: users[i].groupId || '', groupName: names[users[i].groupId] || ''
+    });
   }
   return { ok: true, students: out };
 }
 
 function apiAddUser(p) {
+  ensureDefaults();
+  var name = String(p.name || '').trim();
   var username = String(p.username || '').trim().toLowerCase();
-  if (!username) return { ok: false, error: 'اكتب اسم المستخدم' };
+  var password = String(p.password || '').trim();
+  var groupId = String(p.groupId || '').trim();
+  if (!groupId) groupId = 'g-default';
+  if (!name && !username) return { ok: false, error: 'اكتب اسم الطالب' };
+  if (!username) username = uniqueUsername(slugify(name));
+  if (usernameExists(username)) return { ok: false, error: 'اسم المستخدم ده موجود بالفعل' };
+  if (!password) password = genPassword();
+  var user = {
+    id: 'u-' + new Date().getTime() + '-' + Math.floor(Math.random() * 100),
+    username: username, password: password, name: name || username,
+    role: p.role || 'student', level: p.level || '', createdAt: new Date().toISOString(),
+    groupId: groupId
+  };
+  appendRow('Users', user);
+  try { indexStudent(username, (user.teacherId || currentTeacherId()), user.id); } catch (e) {}
+  return { ok: true, user: { id: user.id, name: user.name, username: username, password: password, groupId: groupId } };
+}
+
+/* ------------------------------------------------------------ groups */
+
+function ensureDefaults() {
+  var groups = readRows('Groups');
+  if (groups.length) return groups;
+  var now = new Date().toISOString();
+  appendRow('Groups', { id: 'g-default', name: 'المجموعة الافتراضية', teacherId: '', createdAt: now });
   var users = readRows('Users');
   for (var i = 0; i < users.length; i++) {
-    if (String(users[i].username).toLowerCase() === username) {
-      return { ok: false, error: 'اسم المستخدم ده موجود بالفعل' };
+    if (users[i].role === 'student' && !users[i].groupId) {
+      updateRow('Users', 'id', users[i].id, { groupId: 'g-default' });
     }
   }
-  appendRow('Users', {
-    id: 'u-' + new Date().getTime(), username: username,
-    password: p.password || 'Riwaq@2026', name: p.name || username,
-    role: p.role || 'student', level: p.level || '', createdAt: new Date().toISOString()
-  });
+  return readRows('Groups');
+}
+
+function apiGroups() {
+  ensureDefaults();
+  var groups = readRows('Groups');
+  var users = readRows('Users');
+  var out = [];
+  for (var i = 0; i < groups.length; i++) {
+    var count = 0;
+    for (var j = 0; j < users.length; j++) {
+      if (users[j].role === 'student' && String(users[j].groupId) === String(groups[i].id)) count++;
+    }
+    out.push({ id: groups[i].id, name: groups[i].name, students: count });
+  }
+  return { ok: true, groups: out };
+}
+
+function apiSaveGroup(p) {
+  var name = String(p.name || '').trim();
+  if (!name) return { ok: false, error: 'اكتب اسم المجموعة' };
+  var id = String(p.id || '');
+  if (id) {
+    updateRow('Groups', 'id', id, { name: name });
+    return { ok: true, id: id };
+  }
+  id = 'g-' + new Date().getTime();
+  appendRow('Groups', { id: id, name: name, teacherId: '', createdAt: new Date().toISOString() });
+  return { ok: true, id: id };
+}
+
+function apiDeleteGroup(p) {
+  ensureDefaults();
+  var id = String(p.id || '');
+  if (id === 'g-default') return { ok: false, error: 'مش ممكن تحذف المجموعة الافتراضية' };
+  var users = readRows('Users');
+  for (var i = 0; i < users.length; i++) {
+    if (users[i].role === 'student' && String(users[i].groupId) === id) {
+      updateRow('Users', 'id', users[i].id, { groupId: 'g-default' });
+    }
+  }
+  deleteRowsWhere('Groups', 'id', id);
   return { ok: true };
+}
+
+/* ------------------------------------------------------------ names */
+
+var AR2LAT = {
+  'ا': 'a', 'أ': 'a', 'إ': 'e', 'آ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j',
+  'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'dh', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh',
+  'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q',
+  'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'o', 'ي': 'y', 'ى': 'a',
+  'ة': 'a', 'ء': '', 'ئ': 'e', 'ؤ': 'o', 'ﻻ': 'la', ' ': ' '
+};
+
+function slugify(name) {
+  var parts = String(name || '').trim().split(/\s+/);
+  var words = [];
+  for (var p = 0; p < parts.length; p++) {
+    var w = parts[p], s = '';
+    for (var i = 0; i < w.length; i++) {
+      var ch = w.charAt(i);
+      if (AR2LAT[ch] !== undefined) { s += AR2LAT[ch]; continue; }
+      var low = ch.toLowerCase();
+      if (/[a-z0-9]/.test(low)) s += low;
+    }
+    s = s.replace(/[^a-z0-9]/g, '');
+    if (s) words.push(s);
+  }
+  if (!words.length) return 'student';
+  return words.join('.');
+}
+
+function uniqueUsername(base) {
+  var taken = {};
+  var users = readRows('Users');
+  for (var i = 0; i < users.length; i++) taken[String(users[i].username).toLowerCase()] = true;
+  var idx = masterRows('StudentIndex');
+  for (var k = 0; k < idx.length; k++) taken[String(idx[k].username).toLowerCase()] = true;
+  if (!taken[base]) return base;
+  var n = 2;
+  while (taken[base + n]) n++;
+  return base + n;
+}
+
+function usernameExists(u) {
+  var users = readRows('Users');
+  for (var i = 0; i < users.length; i++) {
+    if (String(users[i].username).toLowerCase() === String(u).toLowerCase()) return true;
+  }
+  var idx = masterRows('StudentIndex');
+  for (var j = 0; j < idx.length; j++) {
+    if (String(idx[j].username).toLowerCase() === String(u).toLowerCase()) return true;
+  }
+  if (teacherByUsername(u)) return true;
+  return false;
+}
+
+function genPassword() {
+  var digits = '';
+  for (var i = 0; i < 4; i++) digits += Math.floor(Math.random() * 10);
+  return 'Riwaq@' + digits;
 }
 
 function apiDeleteUser(p) {
@@ -383,7 +688,12 @@ function gradeOf(percent) {
 
 /* ------------------------------------------------------------------ storage */
 
-function db() {
+var CUR_SS = null;
+var CUR_TEACHER = '';
+
+/* The master sheet holds the teacher registry + the global student index.
+   Each teacher's own sheet holds their groups, students, exams and results. */
+function masterDb() {
   var props = PropertiesService.getScriptProperties();
   var id = props.getProperty('DB_ID');
   if (id) {
@@ -397,14 +707,97 @@ function db() {
   return ss;
 }
 
+function db() { return CUR_SS || masterDb(); }
+
+function currentTeacherId() { return CUR_TEACHER; }
+
+function masterSheet(name) {
+  var ss = masterDb();
+  var sh = ss.getSheetByName(name);
+  var headers = MASTER_SCHEMA[name];
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  var lastCol = sh.getLastColumn();
+  var current = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+  var missing = [];
+  for (var i = 0; i < headers.length; i++) if (current.indexOf(headers[i]) < 0) missing.push(headers[i]);
+  if (missing.length) sh.getRange(1, current.length + 1, 1, missing.length).setValues([missing]);
+  return sh;
+}
+
+function masterRows(name) {
+  var sh = masterSheet(name);
+  var headers = MASTER_SCHEMA[name];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, headers.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = {}, empty = true;
+    for (var j = 0; j < headers.length; j++) {
+      var v = values[i][j];
+      if (v !== '' && v !== null) empty = false;
+      row[headers[j]] = v;
+    }
+    if (!empty) { row.__row = i + 2; out.push(row); }
+  }
+  return out;
+}
+
+function masterAppend(name, obj) {
+  var sh = masterSheet(name);
+  var headers = MASTER_SCHEMA[name];
+  var row = [];
+  for (var i = 0; i < headers.length; i++) {
+    var v = obj[headers[i]];
+    row.push(v === undefined || v === null ? '' : v);
+  }
+  sh.appendRow(row);
+}
+
+function readRowsIn(ss, name) {
+  var sh = ss.getSheetByName(name);
+  if (!sh) return [];
+  var headers = SCHEMA[name];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, headers.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = {}, empty = true;
+    for (var j = 0; j < headers.length; j++) {
+      var v = values[i][j];
+      if (v !== '' && v !== null) empty = false;
+      row[headers[j]] = v;
+    }
+    if (!empty) { row.__row = i + 2; out.push(row); }
+  }
+  return out;
+}
+
 function sheet(name) {
   var ss = db();
   var sh = ss.getSheetByName(name);
+  var headers = SCHEMA[name];
   if (!sh) {
     sh = ss.insertSheet(name);
-    var headers = SCHEMA[name];
     sh.getRange(1, 1, 1, headers.length).setValues([headers]);
     sh.setFrozenRows(1);
+    return sh;
+  }
+  // add any new columns to an existing tab (keeps old data intact)
+  var lastCol = sh.getLastColumn();
+  var current = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0] : [];
+  var missing = [];
+  for (var i = 0; i < headers.length; i++) {
+    if (current.indexOf(headers[i]) < 0) missing.push(headers[i]);
+  }
+  if (missing.length) {
+    sh.getRange(1, current.length + 1, 1, missing.length).setValues([missing]);
   }
   return sh;
 }
@@ -478,9 +871,9 @@ function settings() {
 
 /* --------------------------------------------------------------------- seed */
 
-function seed() {
+function seed(withStudents) {
   var now = new Date().toISOString();
-  var users = [
+  var all = [
     { id: 'u-1', username: 'ustaz.ahmed', password: 'Riwaq@2026', name: 'أ. أحمد سامي', role: 'teacher', level: '', createdAt: now },
     { id: 'u-2', username: 'ustaza.mona', password: 'Riwaq@2026', name: 'أ. منى عبد الله', role: 'teacher', level: '', createdAt: now },
     { id: 'u-3', username: 'sara.khaled', password: 'Student@2026', name: 'سارة خالد', role: 'student', level: 'A2', createdAt: now },
@@ -489,7 +882,11 @@ function seed() {
     { id: 'u-6', username: 'youssef.tarek', password: 'Student@2026', name: 'يوسف طارق', role: 'student', level: 'B1', createdAt: now },
     { id: 'u-7', username: 'mariam.samy', password: 'Student@2026', name: 'مريم سامي', role: 'student', level: 'A2', createdAt: now }
   ];
-  for (var i = 0; i < users.length; i++) appendRow('Users', users[i]);
+  for (var i = 0; i < all.length; i++) {
+    var isStudent = all[i].role === 'student';
+    if (!withStudents && isStudent) continue;
+    appendRow('Users', all[i]);
+  }
 
   var settingsRows = [
     ['name', 'أكاديمية رواق'],
