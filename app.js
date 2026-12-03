@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ar';
+const APP_BUILD = '20261203as';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -534,6 +534,11 @@ async function ownerPrepare() {
   if (S._scopeApplied !== sc) { S.exams = []; S.groupsCache = null; S.studentsCache = null; S.resultsCache = null; clearApiCache(); S._scopeApplied = sc; }
   S.scope = sc;
 }
+function forT() {
+  if (!S.user || !S.user.isOwner || !S.scope || S.scope === 'all' || !S.teachersCache) return '';
+  const t = S.teachersCache.find(function (x) { return x.id === S.scope; });
+  return t ? ' لـ ' + t.name : '';
+}
 function setScope(id) {
   S.scope = id; localStorage.setItem('riwaq_scope', id);
   renderDashboard();
@@ -543,7 +548,7 @@ function scopeBarHtml() {
   if (scopeAllowed(S.teacherTab)) chips.push('<button class="btn btn-sm ' + (S.scope === 'all' ? 'btn-primary' : 'btn-ghost') + '" onclick="setScope(\'all\')">كل الأكاديمية</button>');
   S.teachersCache.forEach(function (t) {
     const n = S.teacherTab === 'groups' ? ' · ' + (t.groups || 0) + ' مجموعة' : (S.teacherTab === 'exams' ? ' · ' + (t.exams || 0) + ' امتحان' : ' · ' + (t.students || 0) + ' طالب');
-    chips.push('<button class="btn btn-sm ' + (S.scope === t.id ? 'btn-primary' : 'btn-ghost') + '" onclick="setScope(\'' + esc(t.id) + '\')">' + esc(t.name) + n + '</button>');
+    chips.push('<button class="btn btn-sm ' + (S.scope === t.id ? 'btn-primary' : 'btn-ghost') + '"' + (S.scope === t.id ? ' style="background:#0B2B22;border-color:#0B2B22;color:#fff;box-shadow:0 0 0 3px #C99A3E55"' : '') + ' onclick="setScope(\'' + esc(t.id) + '\')">' + esc(t.name) + n + '</button>');
   });
   return '<div class="row-flex" style="margin:0 0 14px;flex-wrap:wrap;gap:8px"><b style="margin-inline-end:6px">المدرس:</b>' + chips.join('') + '</div>';
 }
@@ -636,7 +641,7 @@ function tabExams() {
   }).join('') || '<tr><td colspan="6" class="hint">مفيش امتحانات — اضغط "امتحان جديد".</td></tr>';
   body.innerHTML =
     '<div class="row-flex" style="margin-bottom:14px">' +
-      '<button class="btn btn-primary" onclick="editExam(null)">+ امتحان جديد</button>' +
+      '<button class="btn btn-primary" onclick="editExam(null)">+ امتحان جديد' + esc(forT()) + '</button>' +
       '<span class="hint">من «التحكم» تختار مين يشوف الامتحان وتصدر الأكواد.</span>' +
     '</div>' +
     '<div class="table-wrap"><table><thead><tr><th>الامتحان</th><th>المستوى</th><th>أسئلة</th><th>المدة</th><th>يظهر لـ</th><th></th></tr></thead>' +
@@ -872,6 +877,8 @@ function drawEditor() {
     '<div class="modal-bg" id="ed-modal"><div class="modal">' +
       '<h3>' + (ED.id ? 'تعديل الامتحان' : 'امتحان جديد') + '</h3>' +
       '<div class="form-grid">' +
+        (S.user && S.user.isOwner && S.teachersCache ? '<div class="full field"><label>المدرس</label><select class="input" id="ed-teacher" ' + (ED.id ? 'disabled' : '') + ' onchange="S.scope=this.value;localStorage.setItem(\'riwaq_scope\',this.value)">' +
+          S.teachersCache.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === S.scope ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></div>' : '') +
         '<div class="full field"><label>عنوان الامتحان</label><input class="input" id="ed-title" value="' + esc(ED.title) + '"></div>' +
         '<div class="field"><label>المستوى</label><input class="input" id="ed-level" value="' + esc(ED.level) + '" placeholder="A1 / A2 / B1"></div>' +
         '<div class="field"><label>المدة (دقائق)</label><input class="input" id="ed-dur" type="number" min="1" value="' + (ED.durationMin || 20) + '"></div>' +
@@ -1026,7 +1033,7 @@ function groupCard(g, students) {
       '<button class="btn btn-danger btn-sm" onclick="delGroup(\'' + g.id + '\',\'' + esc(g.name).replace(/'/g, '') + '\')">حذف المجموعة</button>' +
     '</div>' +
     '<div class="row-flex" style="margin:12px 0">' +
-      '<button class="btn btn-primary btn-sm" onclick="openAddStudent(\'' + g.id + '\')">+ إضافة طالب</button>' +
+      '<button class="btn btn-primary btn-sm" onclick="openAddStudent(\'' + g.id + '\')">+ إضافة طالب' + esc(forT()) + '</button>' +
     '</div>' +
     '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة السر</th><th></th></tr></thead>' +
     '<tbody id="kids-' + esc(g.id) + '">' + rows + '</tbody></table></div>' +
@@ -1036,7 +1043,7 @@ function groupCard(g, students) {
 
 function renderGroups(body, groups, students) {
   const newCard = '<div class="row-flex" style="margin-bottom:18px">' +
-      '<button class="btn btn-primary" onclick="openAddGroup()">+ إنشاء مجموعة</button>' +
+      '<button class="btn btn-primary" onclick="openAddGroup()">+ إنشاء مجموعة' + esc(forT()) + '</button>' +
     '</div>';
 
   if (!groups.length) {
@@ -1151,7 +1158,7 @@ function openSimpleModal(id, title, inputId, placeholder, hint, okLabel, okFn, c
   setTimeout(function () { inp.focus(); }, 50);
 }
 function openAddGroup() {
-  openSimpleModal('addgrp-modal', 'إنشاء مجموعة', 'grp-name', 'اسم المجموعة (مثال: مجموعة السبت A1)', '', 'إنشاء', function () {
+  openSimpleModal('addgrp-modal', 'إنشاء مجموعة' + forT(), 'grp-name', 'اسم المجموعة (مثال: مجموعة السبت A1)', '', 'إنشاء', function () {
     const v = document.getElementById('grp-name').value.trim();
     if (!v) { toast('اكتب اسم المجموعة', true); return; }
     addGroup();
@@ -1159,7 +1166,7 @@ function openAddGroup() {
   });
 }
 function openAddStudent(gid) {
-  openSimpleModal('addst-modal', 'إضافة طالب', 'add-name-' + gid, 'اسم الطالب', 'اسم المستخدم وكلمة السر بيتولّدوا تلقائي.', 'إضافة', function () {
+  openSimpleModal('addst-modal', 'إضافة طالب' + forT(), 'add-name-' + gid, 'اسم الطالب', 'اسم المستخدم وكلمة السر بيتولّدوا تلقائي.', 'إضافة', function () {
     const v = document.getElementById('add-name-' + gid).value.trim();
     if (!v) { toast('اكتب اسم الطالب', true); return; }
     addStudentToGroup(gid);
