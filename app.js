@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203af';
+const APP_BUILD = '20261203ag';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1263,26 +1263,46 @@ function editStudent(id) {
   loadStudentExams(s.id);
 }
 
+let ES = { uid: '', exams: [] };
 async function loadStudentExams(uid) {
   const box = document.getElementById('es-exams');
   const r = await api('studentExams', { userId: uid });
   if (!box) return;
   if (!r || !r.ok) { box.textContent = 'مش قادر أحمّل الامتحانات'; return; }
+  ES = { uid: uid, exams: r.exams.map(function (e) { e.orig = !!e.visible; e.visible = !!e.visible; return e; }) };
+  drawStudentExams();
+}
+
+function drawStudentExams() {
+  const box = document.getElementById('es-exams');
+  if (!box) return;
   box.className = '';
-  box.innerHTML = r.exams.map(function (e) {
-    const vis = e.granted ? 'ظاهر له (استثناء)' : (e.published && e.groupVisible ? (e.attempts ? 'اتحل' : 'ظاهر (المجموعة)') : 'مش ظاهر');
+  box.innerHTML = ES.exams.map(function (e, i) {
+    const note = e.visible ? (e.visible === e.defaultVisible ? 'ظاهر (حسب المجموعة)' : 'ظاهر له (استثناء)') : (e.defaultVisible ? 'مخفي عنه (استثناء)' : 'مش ظاهر');
+    const changed = e.visible !== e.orig ? ' <span class="chip brass">اتغيّر</span>' : '';
     return '<div class="row-flex" style="justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #eee">' +
-      '<div><b>' + esc(e.title) + '</b><div class="hint">' + vis + (e.attempts ? ' — محاولات: ' + e.attempts + '، أفضل نتيجة ' + e.best + '%' : '') + '</div></div>' +
-      '<button class="btn ' + (e.granted ? 'btn-danger' : 'btn-primary') + ' btn-sm" onclick="toggleStudentExam(\'' + esc(uid) + '\',\'' + esc(e.examId) + '\',' + (e.granted ? 'false' : 'true') + ')">' + (e.granted ? 'إيقاف الإظهار' : (e.attempts ? 'إعادة فتح' : 'إظهار له')) + '</button></div>';
+      '<div><b>' + esc(e.title) + '</b>' + changed + '<div class="hint">' + note + (e.attempts ? ' — محاولات: ' + e.attempts + '، أفضل نتيجة ' + e.best + '%' : '') + '</div></div>' +
+      '<button class="btn ' + (e.visible ? 'btn-danger' : 'btn-primary') + ' btn-sm" onclick="flipStudentExam(' + i + ')">' + (e.visible ? 'إخفاء' : (e.attempts ? 'إعادة فتح' : 'إظهار')) + '</button></div>';
   }).join('');
 }
 
-async function toggleStudentExam(uid, examId, on) {
-  const r = await api('setStudentExam', { userId: uid, examId: examId, on: on });
-  if (!r || !r.ok) { toast((r && r.error) || 'فشل', true); return; }
-  toast(on ? ('اتفتح الامتحان للطالب' + (r.code ? ' — الكود الجديد: ' + r.code : '')) : 'اتقفل الاستثناء');
+function flipStudentExam(i) {
+  ES.exams[i].visible = !ES.exams[i].visible;
+  drawStudentExams();
+}
+
+async function applyStudentExamChanges() {
+  const codes = [];
+  const jobs = ES.exams.filter(function (e) { return e.visible !== e.orig; }).map(function (e) {
+    const mode = e.visible === e.defaultVisible ? '' : (e.visible ? 'show' : 'hide');
+    return api('setStudentExam', { userId: ES.uid, examId: e.examId, mode: mode }).then(function (r) { if (r && r.code) codes.push(r.code); return r; });
+  });
+  if (!jobs.length) return true;
+  const rs = await Promise.all(jobs);
   clearApiCache();
-  loadStudentExams(uid);
+  if (rs.some(function (r) { return !r || !r.ok; })) { toast('بعض تغييرات الامتحانات ما اتحفظتش', true); return false; }
+  if (codes.length) toast('اتحفظ — كود جديد: ' + codes.join('، '));
+  return true;
 }
 
 async function saveStudentEdit(id) {
@@ -1308,7 +1328,8 @@ async function saveStudentEdit(id) {
     toast((res && res.error) || 'فشل التعديل', true);
     return;
   }
-  toast('اتحفظ تعديل الطالب');
+  const okx = await applyStudentExamChanges();
+  if (okx && !ES.exams.some(function(x){return x.visible!==x.orig;})) toast('اتحفظ تعديل الطالب');
 }
 
 async function delStudent(id, name) {
