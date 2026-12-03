@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203c';
+const APP_BUILD = '20261203d';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -426,7 +426,9 @@ async function submitExam(auto) {
   renderResult(res.result);
 }
 
+let LAST_RESULT = null;
 function renderResult(r) {
+  LAST_RESULT = r;
   const review = r.review.map(function (q) {
     const given = q.given ? q.choices[q.given - 1] : '— مش متجاوب —';
     return '<div class="review-item">' +
@@ -445,7 +447,8 @@ function renderResult(r) {
       '</div>' +
       '<div class="row-flex" style="margin:18px 0">' +
         '<button class="btn btn-primary" onclick="location.hash=\'#/\';render()">رجوع للامتحانات</button>' +
-        (r.pdf ? '<a class="btn btn-ghost" href="' + esc(r.pdf) + '" target="_blank" rel="noopener">تحميل نتيجة PDF</a>' : '') +
+        '<button class="btn btn-ghost" onclick="downloadResultPDF()">تحميل النتيجة PDF</button>' +
+        (r.pdf ? '<a class="btn btn-ghost" href="' + esc(r.pdf) + '" target="_blank" rel="noopener">نسخة على Drive</a>' : '') +
         '<span class="hint">تم التسليم: ' + fmtDate(r.submittedAt) + '</span>' +
       '</div>' +
       '<h3 class="sec-title">مراجعة الإجابات</h3>' + review +
@@ -564,6 +567,7 @@ async function openExamAccess(examId) {
   const exam = full.exam;
   const groups = (gres && gres.groups) || [];
   const codes = (cres && cres.codes) || [];
+  window.__riwaqAccess = { examId: examId, exam: exam, groups: groups, codes: codes };
   const chosen = String(exam.groups || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
   const gboxes = groups.map(function (g) {
     return '<label class="opt"><input type="checkbox" id="eg-' + g.id + '" ' +
@@ -591,6 +595,7 @@ async function openExamAccess(examId) {
       '<div class="row-flex" style="align-items:center">' +
         '<select class="input" id="issue-group" style="max-width:260px">' + opts + '</select>' +
         '<button class="btn btn-primary btn-sm" onclick="issueCodes(\'' + examId + '\')">إصدار أكواد</button>' +
+        '<button class="btn btn-ghost btn-sm" onclick="exportCodesXlsx()">تحميل Excel للمجموعة</button>' +
         '<span class="hint">كل طالب بياخد كود خاص بيه، مرة واحدة.</span>' +
       '</div>' +
       '<div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>الكود</th><th>الطالب</th><th>الحالة</th><th>النتيجة</th></tr></thead>' +
@@ -913,3 +918,254 @@ async function boot() {
 }
 
 boot();
+
+/* ---------------------------------------------------- نتيجة PDF (من المتصفح) */
+function downloadResultPDF() {
+  const r = LAST_RESULT;
+  if (!r) { toast('مفيش نتيجة محفوظة', true); return; }
+  const rows = (r.review || []).map(function (q) {
+    const given = q.given ? q.choices[q.given - 1] : '— مش متجاوب —';
+    return '<tr><td class="n">' + q.idx + '</td>' +
+      '<td class="q">' + esc(q.text) + '</td>' +
+      '<td class="' + (q.right ? 'ok' : 'no') + '">' + esc(given) + '</td>' +
+      '<td class="ok">' + esc(q.choices[q.correct - 1]) + '</td></tr>';
+  }).join('');
+  const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+    '<title>نتيجة — ' + esc(r.examTitle) + '</title><style>' +
+    '@page{size:A4;margin:16mm}' +
+    'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#12211D;margin:0}' +
+    '.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #12211D;padding-bottom:10px}' +
+    '.brand{font-size:20px;font-weight:800}.brand span{color:#C99A3E}' +
+    '.meta{font-size:12px;color:#5A6B64;line-height:1.7;text-align:left}' +
+    '.hero{margin:18px 0;padding:16px 18px;border-radius:12px;background:#F3F6F4;border:1px solid #DDE6E1}' +
+    '.hero .big{font-size:40px;font-weight:800;color:#12211D;line-height:1}' +
+    '.hero .sub{font-size:14px;color:#40544C;margin-top:6px}' +
+    '.grade{display:inline-block;margin-top:8px;padding:4px 12px;border-radius:999px;background:#12211D;color:#fff;font-size:13px;font-weight:700}' +
+    'table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}' +
+    'th{background:#12211D;color:#fff;padding:8px;text-align:right;font-weight:700}' +
+    'td{border-bottom:1px solid #E4E9E6;padding:7px 8px;vertical-align:top}' +
+    'td.n{width:28px;color:#5A6B64}.q{width:auto}.ok{color:#1E7A46;font-weight:700}.no{color:#B3261E;font-weight:700}' +
+    '.ft{margin-top:18px;font-size:11px;color:#7A8B84;border-top:1px solid #E4E9E6;padding-top:8px}' +
+    '</style></head><body>' +
+    '<div class="hd"><div class="brand">أكاديمية <span>رواق</span></div>' +
+    '<div class="meta">' + esc(r.examTitle) + '<br>تاريخ التسليم: ' + fmtDate(r.submittedAt) + '</div></div>' +
+    '<div class="hero"><div class="big">' + r.percent + '%</div>' +
+    '<div class="sub">' + r.score + ' من ' + r.total + '</div>' +
+    '<div class="grade">' + esc(r.grade) + '</div></div>' +
+    '<table><thead><tr><th>#</th><th>السؤال</th><th>إجابتك</th><th>الإجابة الصحيحة</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '<div class="ft">أكاديمية رواق — نسخة النتيجة. لو المتصفح سأل عن الطباعة اختار «حفظ كـ PDF».</div>' +
+    '</body></html>';
+  const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+  w.focus();
+  setTimeout(function () { try { w.print(); } catch (e) {} }, 500);
+}
+
+/* -------------------------------------------------- تصدير أكواد المجموعة Excel */
+function _crc32(u8) {
+  let c, crc = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) {
+    c = (crc ^ u8[i]) & 0xFF;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xEDB88320 : c >>> 1;
+    crc = (crc >>> 8) ^ c;
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+function _zipStore(files) {
+  const enc = new TextEncoder();
+  const chunks = [], central = [];
+  let offset = 0;
+  files.forEach(function (f) {
+    const name = enc.encode(f.name);
+    const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+    const crc = _crc32(data);
+    const lh = new Uint8Array(30 + name.length);
+    const dv = new DataView(lh.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, 0, true); dv.setUint16(12, 0, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, name.length, true); dv.setUint16(28, 0, true);
+    lh.set(name, 30);
+    chunks.push(lh, data);
+    const ch = new Uint8Array(46 + name.length);
+    const cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0, true); cv.setUint16(10, 0, true); cv.setUint16(12, 0, true); cv.setUint16(14, 0, true);
+    cv.setUint32(16, crc, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, offset, true);
+    ch.set(name, 46);
+    central.push(ch);
+    offset += lh.length + data.length;
+  });
+  let cdSize = 0;
+  central.forEach(function (c) { cdSize += c.length; });
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, central.length, true); ev.setUint16(10, central.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, offset, true);
+  const all = chunks.concat(central, [end]);
+  let total = 0;
+  all.forEach(function (c) { total += c.length; });
+  const out = new Uint8Array(total);
+  let pos = 0;
+  all.forEach(function (c) { out.set(c, pos); pos += c.length; });
+  return out;
+}
+
+function _xesc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function buildXlsx(sheetName, header, rows) {
+  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const cols = 'ABCDEFGH';
+  function cell(ref, val, style) {
+    return '<c r="' + ref + '" s="' + style + '" t="inlineStr"><is><t xml:space="preserve">' + _xesc(val) + '</t></is></c>';
+  }
+  let sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="' + NS + '" xmlns:r="' + R + '">' +
+    '<sheetViews><sheetView rightToLeft="1" tabSelected="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="18"/>' +
+    '<cols><col min="1" max="1" width="30" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/>' +
+    '<col min="3" max="3" width="14" customWidth="1"/><col min="4" max="4" width="14" customWidth="1"/></cols>' +
+    '<sheetData>';
+  sheet += '<row r="1" ht="26" customHeight="1">' + header.map(function (h, i) {
+    return cell(cols[i] + '1', h, 1);
+  }).join('') + '</row>';
+  rows.forEach(function (row, ri) {
+    const rn = ri + 2;
+    sheet += '<row r="' + rn + '">' + row.map(function (c, ci) {
+      return cell(cols[ci] + rn, c.v, c.s == null ? 0 : c.s);
+    }).join('') + '</row>';
+  });
+  sheet += '</sheetData></worksheet>';
+
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="' + NS + '">' +
+    '<fonts count="4">' +
+    '<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FF1E7A46"/><name val="Calibri"/><family val="2"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FFB3261E"/><name val="Calibri"/><family val="2"/></font>' +
+    '</fonts>' +
+    '<fills count="6">' +
+    '<fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF12211D"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE3F4E9"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFCE4E2"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFBF3DF"/><bgColor indexed="64"/></patternFill></fill>' +
+    '</fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    '<border><left style="thin"><color rgb="FFD9E2DD"/></left><right style="thin"><color rgb="FFD9E2DD"/></right>' +
+    '<top style="thin"><color rgb="FFD9E2DD"/></top><bottom style="thin"><color rgb="FFD9E2DD"/></bottom><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="5">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="0" fillId="5" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>' +
+    '</cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+    '</styleSheet>';
+
+  const files = [
+    { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '</Types>' },
+    { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '</Relationships>' },
+    { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="' + NS + '" xmlns:r="' + R + '"><sheets>' +
+      '<sheet name="' + _xesc(sheetName).substring(0, 30) + '" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>' },
+    { name: 'xl/styles.xml', data: styles },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet }
+  ];
+  return _zipStore(files);
+}
+
+function exportCodesXlsx() {
+  const acc = window.__riwaqAccess;
+  if (!acc) { toast('افتح لوحة الأكواد الأول', true); return; }
+  const sel = document.getElementById('issue-group');
+  const gid = sel ? sel.value : '';
+  const g = (acc.groups || []).filter(function (x) { return String(x.id) === String(gid); })[0];
+  const gname = g ? g.name : 'كل المجموعات';
+  const list = (acc.codes || []).filter(function (c) {
+    return !gid || String(c.groupId) === String(gid);
+  });
+  if (!list.length) { toast('مفيش أكواد للمجموعة دي لسه', true); return; }
+  const header = ['الطالب', 'اسم المستخدم', 'الكود', 'الحالة'];
+  const rows = list.map(function (c) {
+    const used = c.status === 'used';
+    return [
+      { v: c.userName || '', s: 0 },
+      { v: c.userName || '', s: 0 },
+      { v: c.code, s: 4 },
+      { v: used ? 'اتستخدم' : 'متاح', s: used ? 3 : 2 }
+    ];
+  });
+  const data = buildXlsx('أكواد ' + gname, header, rows);
+  const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'أكواد-' + String(gname).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('اتحمّل ملف الأكواد');
+}
+
+/* -------------------------------------------- إغلاق كل النوافذ (X / Esc / بره) */
+function wireModalClose(bg) {
+  const box = bg.querySelector('.modal');
+  if (!box || box.querySelector('.modal-x')) return;
+  const b = document.createElement('button');
+  b.className = 'modal-x';
+  b.type = 'button';
+  b.setAttribute('aria-label', 'إغلاق');
+  b.innerHTML = '&times;';
+  b.onclick = function () { bg.remove(); };
+  box.appendChild(b);
+}
+function wireAllModals() {
+  document.querySelectorAll('.modal-bg').forEach(wireModalClose);
+}
+document.addEventListener('click', function (e) {
+  const t = e.target;
+  if (t && t.classList && t.classList.contains('modal-bg')) t.remove();
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' || e.keyCode === 27) {
+    document.querySelectorAll('.modal-bg').forEach(function (m) { m.remove(); });
+  }
+});
+try {
+  new MutationObserver(function (muts) {
+    muts.forEach(function (m) {
+      m.addedNodes.forEach(function (n) {
+        if (n.nodeType !== 1) return;
+        if (n.classList && n.classList.contains('modal-bg')) wireModalClose(n);
+        else if (n.querySelector) n.querySelectorAll('.modal-bg').forEach(wireModalClose);
+      });
+    });
+  }).observe(document.body, { childList: true });
+} catch (e) {}
