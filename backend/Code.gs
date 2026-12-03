@@ -91,6 +91,7 @@ function dispatch(action, p, token) {
     case 'deleteCode':  return asTeacher(token, function () { return apiDeleteCode(p); });
     case 'teachers':    return asTeacher(token, function () { return apiTeachers(); });
     case 'addTeacher':  return asTeacher(token, function () { return apiAddTeacher(p); });
+    case 'driveCheck':  return asTeacher(token, function () { return apiDriveCheck(); });
     default:            return { ok: false, error: 'أكشن غير معروف: ' + action };
   }
 }
@@ -1280,4 +1281,16 @@ function buildSeedExams() {
       ]
     }
   ];
+}
+
+function apiDriveCheck() {
+  try {
+    var root = DriveApp.getRootFolder().getName();
+    var f = DriveApp.createFolder('اختبار أذونات رواق ' + new Date().toISOString().slice(0, 19));
+    var url = f.getUrl();
+    f.setTrashed(true);
+    return { ok: true, root: root, created: url, trashed: true };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
 }
