@@ -3,7 +3,7 @@
    الواجهة الأمامية (تعمل على GitHub Pages) — تتكلم مع الباك اند (Apps Script)
    ============================================================ */
 
-const API_URL = 'https://script.google.com/macros/s/AKfycbzvhweoBiNKMh3HurtSHsMLI_FHgTioFLg97NmElcDnpgue3-887QRIWruIzYvJWGGK3Q/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 const S = {
   token: localStorage.getItem('riwaq_token') || '',
