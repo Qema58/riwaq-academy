@@ -3,10 +3,10 @@
    الواجهة الأمامية (تعمل على GitHub Pages) — تتكلم مع الباك اند (Apps Script)
    ============================================================ */
 
-const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycby20HxJREwz7-q60y1wkkVNlTGLN8K888L77u-5UDKuonRjbV61nHwVwcgQVOeu72aYdQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203k';
+const APP_BUILD = '20261203l';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1455,4 +1455,4 @@ function togglePublishFromModal(examId, next) {
   const m = document.getElementById('access-modal');
   if (m) m.remove();
   togglePublish(examId, next);
-       }
+  }
