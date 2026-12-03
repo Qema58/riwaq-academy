@@ -18,12 +18,14 @@ var MASTER_SCHEMA = {
 
 var SCHEMA = {
   Users:       ['id', 'username', 'password', 'name', 'role', 'level', 'createdAt', 'groupId'],
-  Exams:       ['id', 'title', 'level', 'description', 'durationMin', 'published', 'createdAt'],
+  Exams:       ['id', 'title', 'level', 'description', 'durationMin', 'published', 'createdAt', 'groups'],
   Questions:   ['examId', 'idx', 'text', 'c1', 'c2', 'c3', 'c4', 'correct', 'points'],
   Submissions: ['id', 'examId', 'examTitle', 'userId', 'userName', 'score', 'total', 'percent',
-                'startedAt', 'submittedAt', 'events', 'answers'],
+                'startedAt', 'submittedAt', 'events', 'answers', 'pdf'],
   Settings:    ['key', 'value'],
-  Groups:      ['id', 'name', 'teacherId', 'createdAt']
+  Groups:      ['id', 'name', 'teacherId', 'createdAt'],
+  Codes:       ['id', 'code', 'examId', 'examTitle', 'userId', 'userName', 'groupId',
+                'status', 'createdAt', 'usedAt', 'percent']
 };
 
 /* ---------------------------------------------------------------- entry points */
@@ -69,6 +71,8 @@ function dispatch(action, p, token) {
     case 'exam':        return asUser(token, function (u) { return apiExam(p, u); });
     case 'submit':      return asUser(token, function (u) { return apiSubmit(p, u); });
     case 'myResults':   return asUser(token, function (u) { return apiMyResults(u); });
+    case 'myExams':     return asUser(token, function (u) { return apiMyExams(u); });
+    case 'redeem':      return asUser(token, function (u) { return apiRedeem(p, u); });
 
     /* ---- teacher only (scoped to their own sheet) ---- */
     case 'saveExam':    return asTeacher(token, function () { return apiSaveExam(p); });
@@ -81,6 +85,9 @@ function dispatch(action, p, token) {
     case 'addUser':     return asTeacher(token, function () { return apiAddUser(p); });
     case 'deleteUser':  return asTeacher(token, function () { return apiDeleteUser(p); });
     case 'stats':       return asTeacher(token, function () { return apiStats(); });
+    case 'codes':       return asTeacher(token, function (u) { return apiCodes(p); });
+    case 'issueCodes':  return asTeacher(token, function (u) { return apiIssueCodes(p, u); });
+    case 'deleteCode':  return asTeacher(token, function () { return apiDeleteCode(p); });
     case 'teachers':    return asTeacher(token, function () { return apiTeachers(); });
     case 'addTeacher':  return asTeacher(token, function () { return apiAddTeacher(p); });
     default:            return { ok: false, error: 'أكشن غير معروف: ' + action };
@@ -170,6 +177,7 @@ function apiInit() {
   CUR_SS = SpreadsheetApp.openById(first.sheetId);
   var users = readRows('Users');
   if (users.length === 0) seed(true);
+  try { formatSheet(CUR_SS); } catch (e) {}
   var s = settings();
   return { ok: true, academy: s, seeded: users.length === 0, teachers: teachers.length };
 }
@@ -345,7 +353,11 @@ function apiExams(u) {
   for (var i = 0; i < exams.length; i++) {
     var e = exams[i];
     var pub = String(e.published).toLowerCase() === 'true';
-    if (!isTeacher && !pub) continue;
+    if (!isTeacher) {
+      if (!pub) continue;
+      if (!examVisibleTo(e, u)) continue;
+      if (alreadyAttempted(e.id, u.id)) continue;
+    }
     var qcount = 0;
     for (var j = 0; j < questions.length; j++) if (String(questions[j].examId) === String(e.id)) qcount++;
     var attempts = 0, best = null;
@@ -359,7 +371,7 @@ function apiExams(u) {
     out.push({
       id: e.id, title: e.title, level: e.level, description: e.description,
       durationMin: Number(e.durationMin) || 20, published: pub,
-      questions: qcount, attempts: attempts, best: best
+      groups: String(e.groups || ''), questions: qcount, attempts: attempts, best: best
     });
   }
   return { ok: true, exams: out };
@@ -371,8 +383,11 @@ function apiExam(p, u) {
   var exam = null;
   for (var i = 0; i < exams.length; i++) if (String(exams[i].id) === String(p.id)) exam = exams[i];
   if (!exam) return { ok: false, error: 'الامتحان مش موجود' };
-  if (!isTeacher && String(exam.published).toLowerCase() !== 'true') {
-    return { ok: false, error: 'الامتحان مش متاح دلوقتي' };
+  if (!isTeacher) {
+    if (String(exam.published).toLowerCase() !== 'true') return { ok: false, error: 'الامتحان مش متاح دلوقتي' };
+    if (!examVisibleTo(exam, u)) return { ok: false, error: 'الامتحان مش متاح لمجموعتك' };
+    if (alreadyAttempted(exam.id, u.id)) return { ok: false, error: 'انت خلّصت الامتحان ده' };
+    if (!codeFor(exam.id, u.id)) return { ok: false, error: 'محتاج كود الدخول من المعلم' };
   }
   var qs = [];
   var all = readRows('Questions');
@@ -437,12 +452,28 @@ function apiSubmit(p, u) {
     answers: JSON.stringify(answers)
   };
   appendRow('Submissions', sub);
+
+  // burn the access code for this exam
+  var codes = readRows('Codes');
+  for (var ci = 0; ci < codes.length; ci++) {
+    if (String(codes[ci].examId) === examId && String(codes[ci].userId) === String(u.id) &&
+        String(codes[ci].status) === 'issued') {
+      updateRow('Codes', 'id', codes[ci].id, {
+        status: 'used', usedAt: now.toISOString(), percent: percent
+      });
+    }
+  }
+  // save a PDF of the result into Drive
+  var pdfUrl = '';
+  try { pdfUrl = makeResultPdf(u, exam, sub, review); } catch (e) {}
+  if (pdfUrl) updateRow('Submissions', 'id', sub.id, { pdf: pdfUrl });
+
   return {
     ok: true,
     result: {
       id: sub.id, examTitle: exam.title, score: score, total: total, percent: percent,
       grade: gradeOf(percent), submittedAt: sub.submittedAt, review: review,
-      events: p.events || []
+      events: p.events || [], pdf: pdfUrl
     }
   };
 }
@@ -472,13 +503,15 @@ function apiSaveExam(p) {
     appendRow('Exams', {
       id: id, title: exam.title || 'امتحان جديد', level: exam.level || '',
       description: exam.description || '', durationMin: Number(exam.durationMin) || 20,
-      published: exam.published ? 'TRUE' : 'FALSE', createdAt: now
+      published: exam.published ? 'TRUE' : 'FALSE', createdAt: now,
+      groups: (exam.groups || []).join(',')
     });
   } else {
     updateRow('Exams', 'id', id, {
       title: exam.title, level: exam.level, description: exam.description,
       durationMin: Number(exam.durationMin) || 20,
-      published: exam.published ? 'TRUE' : 'FALSE'
+      published: exam.published ? 'TRUE' : 'FALSE',
+      groups: (exam.groups || []).join(',')
     });
     deleteRowsWhere('Questions', 'examId', id);
   }
@@ -616,6 +649,212 @@ function apiDeleteGroup(p) {
   }
   deleteRowsWhere('Groups', 'id', id);
   return { ok: true };
+}
+
+
+/* ------------------------------------------------- visibility + codes */
+
+function examGroups(exam) {
+  var raw = String((exam && exam.groups) || '').trim();
+  if (!raw) return [];              // no groups = visible to every group
+  return raw.split(',').map(function (x) { return String(x).trim(); }).filter(Boolean);
+}
+
+function examVisibleTo(exam, u) {
+  var gs = examGroups(exam);
+  if (!gs.length) return true;
+  return gs.indexOf(String(u.groupId || '')) > -1;
+}
+
+function alreadyAttempted(examId, userId) {
+  var subs = readRows('Submissions');
+  for (var i = 0; i < subs.length; i++) {
+    if (String(subs[i].examId) === String(examId) && String(subs[i].userId) === String(userId)) return true;
+  }
+  return false;
+}
+
+function codeFor(examId, userId) {
+  var codes = readRows('Codes');
+  for (var i = 0; i < codes.length; i++) {
+    if (String(codes[i].examId) === String(examId) &&
+        String(codes[i].userId) === String(userId) &&
+        String(codes[i].status) === 'issued') return codes[i];
+  }
+  return null;
+}
+
+function genCode() {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var out = '';
+  for (var i = 0; i < 6; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+  return out;
+}
+
+function apiMyExams(u) {
+  var exams = readRows('Exams');
+  var questions = readRows('Questions');
+  var out = [];
+  for (var i = 0; i < exams.length; i++) {
+    var e = exams[i];
+    if (String(e.published).toLowerCase() !== 'true') continue;
+    if (!examVisibleTo(e, u)) continue;
+    if (alreadyAttempted(e.id, u.id)) continue;       // one attempt: it disappears
+    var qc = 0;
+    for (var j = 0; j < questions.length; j++) if (String(questions[j].examId) === String(e.id)) qc++;
+    var c = codeFor(e.id, u.id);
+    out.push({
+      id: e.id, title: e.title, level: e.level, description: e.description,
+      durationMin: Number(e.durationMin) || 20, questions: qc, code: c ? c.code : ''
+    });
+  }
+  return { ok: true, exams: out };
+}
+
+function apiRedeem(p, u) {
+  var code = String(p.code || '').trim().toUpperCase();
+  if (!code) return { ok: false, error: 'اكتب الكود' };
+  var codes = readRows('Codes');
+  var hit = null;
+  for (var i = 0; i < codes.length; i++) {
+    if (String(codes[i].code).toUpperCase() === code) hit = codes[i];
+  }
+  if (!hit) return { ok: false, error: 'الكود مش موجود' };
+  if (String(hit.userId) !== String(u.id)) return { ok: false, error: 'الكود ده مش ليك' };
+  if (String(hit.status) === 'used') return { ok: false, error: 'الكود ده اتستخدم قبل كده' };
+  var exam = apiExam({ id: hit.examId }, u);
+  if (!exam.ok) return exam;
+  return { ok: true, exam: exam.exam, code: hit.code };
+}
+
+function apiCodes(p) {
+  var codes = readRows('Codes');
+  var out = [];
+  for (var i = 0; i < codes.length; i++) {
+    if (p && p.examId && String(codes[i].examId) !== String(p.examId)) continue;
+    out.push({
+      id: codes[i].id, code: codes[i].code, examId: codes[i].examId, examTitle: codes[i].examTitle,
+      userName: codes[i].userName, groupId: codes[i].groupId,
+      status: codes[i].status, createdAt: codes[i].createdAt, usedAt: codes[i].usedAt,
+      percent: codes[i].percent
+    });
+  }
+  out.sort(function (a, b) { return a.createdAt < b.createdAt ? 1 : -1; });
+  return { ok: true, codes: out };
+}
+
+function apiIssueCodes(p, u) {
+  ensureDefaults();
+  var examId = String(p.examId || '');
+  var groupId = String(p.groupId || '');
+  var exams = readRows('Exams');
+  var exam = null;
+  for (var i = 0; i < exams.length; i++) if (String(exams[i].id) === examId) exam = exams[i];
+  if (!exam) return { ok: false, error: 'الامتحان مش موجود' };
+  var users = readRows('Users');
+  var made = [];
+  for (var j = 0; j < users.length; j++) {
+    var st = users[j];
+    if (st.role !== 'student') continue;
+    if (groupId && String(st.groupId) !== String(groupId)) continue;
+    if (alreadyAttempted(examId, st.id)) continue;
+    if (codeFor(examId, st.id)) continue;
+    var c = {
+      id: 'c-' + new Date().getTime() + '-' + j,
+      code: genCode(), examId: examId, examTitle: exam.title,
+      userId: st.id, userName: st.name, groupId: st.groupId || '',
+      status: 'issued', createdAt: new Date().toISOString(), usedAt: '', percent: ''
+    };
+    appendRow('Codes', c);
+    made.push({ code: c.code, userName: st.name });
+  }
+  formatSheet(db());
+  return { ok: true, issued: made.length, codes: made };
+}
+
+function apiDeleteCode(p) {
+  deleteRowsWhere('Codes', 'id', String(p.id || ''));
+  return { ok: true };
+}
+
+/* ------------------------------------------------------ result PDF */
+
+function resultsFolder(teacherName) {
+  var ROOT = '1SPJxHyW5AzZ1FzA18ijLzicanv6MZKay';   // «أكاديمية رواق»
+  var root;
+  try { root = DriveApp.getFolderById(ROOT); }
+  catch (e) { root = DriveApp.createFolder('أكاديمية رواق'); }
+  var it = root.getFoldersByName('نتائج الامتحانات');
+  var res = it.hasNext() ? it.next() : root.createFolder('نتائج الامتحانات');
+  if (!teacherName) return res;
+  var sub = res.getFoldersByName(teacherName);
+  return sub.hasNext() ? sub.next() : res.createFolder(teacherName);
+}
+
+function makeResultPdf(u, exam, sub, review) {
+  var rows = '';
+  for (var i = 0; i < review.length; i++) {
+    var r = review[i];
+    rows += '<tr><td>' + (i + 1) + '</td><td>' + r.text + '</td>' +
+      '<td>' + (r.given === null ? '—' : r.choices[r.given - 1]) + '</td>' +
+      '<td>' + r.choices[r.correct - 1] + '</td>' +
+      '<td>' + (r.right ? '✓' : '✗') + '</td></tr>';
+  }
+  var html = '<html dir="rtl"><body style="font-family:Arial,sans-serif;padding:28px;color:#1c2b26">' +
+    '<div style="border-bottom:3px solid #C99A3E;padding-bottom:12px;margin-bottom:20px">' +
+    '<h1 style="margin:0;color:#1F4D3F">أكاديمية رواق</h1>' +
+    '<div style="color:#777">Riwaq Academy — نتيجة امتحان</div></div>' +
+    '<table style="font-size:14px;margin-bottom:18px">' +
+    '<tr><td style="padding:3px 12px;color:#777">الطالب</td><td>' + u.name + '</td></tr>' +
+    '<tr><td style="padding:3px 12px;color:#777">الامتحان</td><td>' + exam.title + '</td></tr>' +
+    '<tr><td style="padding:3px 12px;color:#777">الدرجة</td><td><b>' + sub.score + ' / ' + sub.total + '</b> — ' + sub.percent + '%</td></tr>' +
+    '<tr><td style="padding:3px 12px;color:#777">التاريخ</td><td>' + sub.submittedAt + '</td></tr>' +
+    '</table>' +
+    '<table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-size:12px;width:100%">' +
+    '<tr style="background:#1F4D3F;color:#fff"><th>#</th><th>السؤال</th><th>إجابته</th><th>الصح</th><th></th></tr>' +
+    rows + '</table></body></html>';
+  var blob = Utilities.newBlob(html, 'text/html', 'result.html').getAs('application/pdf');
+  blob.setName('نتيجة-' + u.name + '-' + exam.title + '.pdf');
+  var file = resultsFolder(u.teacherName || '').createFile(blob);
+  return file.getUrl();
+}
+
+/* -------------------------------------------------- sheet formatting */
+
+function formatSheet(ss) {
+  if (!ss) return;
+  var names = ['Users', 'Groups', 'Exams', 'Questions', 'Submissions', 'Codes'];
+  for (var n = 0; n < names.length; n++) {
+    var sh = ss.getSheetByName(names[n]);
+    if (!sh) continue;
+    var cols = SCHEMA[names[n]].length;
+    sh.setFrozenRows(1);
+    var head = sh.getRange(1, 1, 1, cols);
+    head.setBackground('#1F4D3F').setFontColor('#FFFFFF').setFontWeight('bold')
+        .setVerticalAlignment('middle').setHorizontalAlignment('center');
+    sh.setRowHeight(1, 34);
+    var last = sh.getLastRow();
+    if (last > 1) {
+      var body = sh.getRange(2, 1, last - 1, cols);
+      body.setVerticalAlignment('middle');
+      sh.getRange(2, 1, last - 1, cols).setFontFamily('Arial');
+      for (var r = 2; r <= last; r++) {
+        if ((r % 2) === 0) sh.getRange(r, 1, 1, cols).setBackground('#F4F7F5');
+        else sh.getRange(r, 1, 1, cols).setBackground('#FFFFFF');
+      }
+    }
+    for (var c = 1; c <= cols; c++) sh.autoResizeColumn(c);
+  }
+  // status colours on the Codes tab
+  var cs = ss.getSheetByName('Codes');
+  if (cs) {
+    var rows = readRowsIn(ss, 'Codes');
+    for (var i = 0; i < rows.length; i++) {
+      var cell = cs.getRange(rows[i].__row, SCHEMA.Codes.indexOf('status') + 1);
+      if (String(rows[i].status) === 'used') cell.setBackground('#D8F0DC').setFontColor('#1E6B33');
+      else cell.setBackground('#FFF3D6').setFontColor('#8A6100');
+    }
+  }
 }
 
 /* ------------------------------------------------------------ names */
