@@ -122,6 +122,14 @@ function userFromToken(token) {
   var teacherId = bits[0];
   var t = teacherById(teacherId);
   if (!t) return null;
+  // the teacher themself (they live in the master Teachers tab, not in Users)
+  if (String(bits[1]) === String(t.id) && String(bits[2]) === String(t.username)) {
+    if (tokenFor(t.id, { id: t.id, username: t.username }) !== token) return null;
+    return {
+      id: t.id, username: t.username, name: t.name, role: 'teacher', level: '',
+      teacherId: t.id, teacherName: t.name, sheetId: t.sheetId
+    };
+  }
   var ss = openTeacherSheet(t);
   if (!ss) return null;
   var users = readRowsIn(ss, 'Users');
