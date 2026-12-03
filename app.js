@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ak';
+const APP_BUILD = '20261203al';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1283,7 +1283,7 @@ function editStudent(id) {
     '<div class="field"><label>اسم المستخدم</label><input class="input mono" id="es-user" value="' + esc(s.username) + '" dir="ltr"></div>' +
     '<div class="field"><label>كلمة السر</label><input class="input mono" id="es-pass" value="' + esc(s.password || '') + '" dir="ltr"></div>' +
     '<div class="hint" id="es-err" style="color:#b3402e"></div>' +
-    '<h4 style="margin:14px 0 6px">الامتحانات لهذا الطالب</h4><div class="hint" style="margin-bottom:6px">«إظهار» بيفتح الامتحان للطالب ده لوحده، وبيسمح بمحاولة جديدة (من غير كود) والنتيجة القديمة بتفضل.</div>' +
+    '<h4 style="margin:14px 0 6px">الامتحانات لهذا الطالب</h4><div class="hint" style="margin-bottom:6px">«إظهار» بيفتح الامتحان للطالب ده لوحده، وبيسمح بمحاولة جديدة (بكود جديد لو الامتحان بأكواد) والنتيجة القديمة بتفضل.</div>' +
     '<div id="es-exams" class="hint">جاري التحميل...</div>' +
     '<div class="modal-actions"><button class="btn btn-primary" id="es-save" onclick="saveStudentEdit(\'' + esc(s.id) + '\')">حفظ</button>' +
     '<button class="btn btn-ghost" onclick="document.getElementById(\'editst-modal\').remove()">إلغاء</button></div>' +
@@ -1330,6 +1330,7 @@ async function applyStudentExamChanges() {
   const rs = await Promise.all(jobs);
   clearApiCache();
   if (rs.some(function (r) { return !r || !r.ok; })) { toast('بعض تغييرات الامتحانات ما اتحفظتش', true); return false; }
+  if (codes.length) toast('اتحفظ — كود جديد: ' + codes.join('، '));
   return true;
 }
 
