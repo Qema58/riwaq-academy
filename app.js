@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203f';
+const APP_BUILD = '20261203g';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -764,40 +764,52 @@ async function saveExam() {
 async function tabResults() {
   const body = document.getElementById('tab-body');
   const res = await api('results');
+  const gres = await api('groups');
   const results = (res && res.results) || [];
+  S.groupsCache = (gres && gres.groups) || S.groupsCache || [];
   const opts = '<option value="">كل الامتحانات</option>' + S.exams.map(function (e) {
     return '<option value="' + e.id + '">' + esc(e.title) + '</option>';
+  }).join('');
+  const gopts = '<option value="">كل المجموعات</option>' + S.groupsCache.map(function (g) {
+    return '<option value="' + g.id + '">' + esc(g.name) + '</option>';
   }).join('');
   const rows = results.map(function (r) {
     let ev = '';
     try { const a = JSON.parse(r.events || '[]'); if (a.length) ev = '<span class="chip coral">' + a.length + ' تنبيه</span>'; } catch (e) {}
-    return '<tr><td>' + esc(r.userName) + '</td><td>' + esc(r.examTitle) + '</td>' +
+    return '<tr><td>' + esc(r.userName) + '</td><td>' + esc(r.groupName || '—') + '</td><td>' + esc(r.examTitle) + '</td>' +
       '<td class="score ' + scoreClass(r.percent) + '">' + r.score + ' / ' + r.total + '</td>' +
       '<td class="score ' + scoreClass(r.percent) + '">' + r.percent + '%</td>' +
       '<td>' + fmtDate(r.submittedAt) + '</td><td>' + ev + '</td></tr>';
-  }).join('') || '<tr><td colspan="6" class="hint">مفيش نتايج لسه.</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="hint">مفيش نتايج لسه.</td></tr>';
   body.innerHTML =
     '<div class="row-flex" style="margin-bottom:14px">' +
-      '<select class="input" style="max-width:280px" onchange="filterResults(this.value)">' + opts + '</select>' +
+      '<select class="input" id="res-exam" style="max-width:260px" onchange="filterResults()">' + opts + '</select>' +
+      '<select class="input" id="res-group" style="max-width:220px" onchange="filterResults()">' + gopts + '</select>' +
       '<button class="btn btn-primary btn-sm" onclick="downloadAllResultsPDF()">تحميل كل النتائج PDF</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="exportResultsXlsx()">تحميل Excel</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="exportCsv()">تنزيل CSV</button>' +
     '</div>' +
-    '<div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الامتحان</th><th>الدرجة</th><th>النسبة</th><th>التاريخ</th><th>تنبيهات</th></tr></thead>' +
+    '<div class="table-wrap"><table><thead><tr><th>الطالب</th><th>المجموعة</th><th>الامتحان</th><th>الدرجة</th><th>النسبة</th><th>التاريخ</th><th>تنبيهات</th></tr></thead>' +
     '<tbody id="res-body">' + rows + '</tbody></table></div>';
   S.resultsCache = results;
 }
 
 function filterResults(examId) {
-  const rows = (S.resultsCache || []).filter(function (r) { return !examId || r.examId === examId; })
+  const eSel = document.getElementById('res-exam');
+  const gSel = document.getElementById('res-group');
+  const eId = examId !== undefined ? examId : (eSel ? eSel.value : '');
+  const gId = gSel ? gSel.value : '';
+  const rows = (S.resultsCache || []).filter(function (r) {
+    return (!eId || r.examId === eId) && (!gId || String(r.groupId) === String(gId));
+  })
     .map(function (r) {
       let ev = '';
       try { const a = JSON.parse(r.events || '[]'); if (a.length) ev = '<span class="chip coral">' + a.length + ' تنبيه</span>'; } catch (e) {}
-      return '<tr><td>' + esc(r.userName) + '</td><td>' + esc(r.examTitle) + '</td>' +
+      return '<tr><td>' + esc(r.userName) + '</td><td>' + esc(r.groupName || '—') + '</td><td>' + esc(r.examTitle) + '</td>' +
         '<td class="score ' + scoreClass(r.percent) + '">' + r.score + ' / ' + r.total + '</td>' +
         '<td class="score ' + scoreClass(r.percent) + '">' + r.percent + '%</td>' +
         '<td>' + fmtDate(r.submittedAt) + '</td><td>' + ev + '</td></tr>';
-    }).join('') || '<tr><td colspan="6" class="hint">مفيش نتايج.</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="hint">مفيش نتايج.</td></tr>';
   document.getElementById('res-body').innerHTML = rows;
 }
 
@@ -1194,8 +1206,13 @@ function _currentExamFilter() {
   return sel ? sel.value : '';
 }
 function _resultsList() {
-  const examId = _currentExamFilter();
-  return (S.resultsCache || []).filter(function (r) { return !examId || r.examId === examId; });
+  const eSel = document.getElementById('res-exam');
+  const gSel = document.getElementById('res-group');
+  const examId = eSel ? eSel.value : '';
+  const groupId = gSel ? gSel.value : '';
+  return (S.resultsCache || []).filter(function (r) {
+    return (!examId || r.examId === examId) && (!groupId || String(r.groupId) === String(groupId));
+  });
 }
 function downloadAllResultsPDF() {
   const list = _resultsList();
@@ -1208,7 +1225,7 @@ function downloadAllResultsPDF() {
     try { const a = JSON.parse(r.events || '[]'); if (a.length) alerts = a.length + ' تنبيه'; } catch (e) {}
     const cls = r.percent >= 80 ? 'ok' : (r.percent >= 50 ? 'mid' : 'no');
     return '<tr><td class="n">' + (i + 1) + '</td><td>' + esc(r.userName) + '</td>' +
-      '<td>' + esc(r.examTitle) + '</td>' +
+      '<td>' + esc(r.groupName || '—') + '</td><td>' + esc(r.examTitle) + '</td>' +
       '<td class="' + cls + '">' + r.score + ' / ' + r.total + '</td>' +
       '<td class="' + cls + '">' + r.percent + '%</td>' +
       '<td>' + fmtDate(r.submittedAt) + '</td>' +
@@ -1232,7 +1249,7 @@ function downloadAllResultsPDF() {
     '<div class="hd"><div class="brand">أكاديمية <span>رواق</span></div>' +
     '<div class="meta">كشف نتائج — ' + esc(examName) + '<br>' + fmtDate(new Date().toISOString()) + '</div></div>' +
     '<div class="sum">عدد النتائج: <b>' + list.length + '</b> &nbsp;·&nbsp; المتوسط: <b>' + avg + '%</b></div>' +
-    '<table><thead><tr><th>#</th><th>الطالب</th><th>الامتحان</th><th>الدرجة</th><th>النسبة</th><th>التاريخ</th><th>تنبيهات</th></tr></thead>' +
+    '<table><thead><tr><th>#</th><th>الطالب</th><th>المجموعة</th><th>الامتحان</th><th>الدرجة</th><th>النسبة</th><th>التاريخ</th><th>تنبيهات</th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table>' +
     '<div class="ft">أكاديمية رواق — عند الطباعة اختار «حفظ كـ PDF».</div></body></html>';
   const w = window.open('', '_blank');
@@ -1246,7 +1263,7 @@ function exportResultsXlsx() {
   const list = _resultsList();
   if (!list.length) { toast('مفيش نتايج للتحميل', true); return; }
   const examName = list[0].examTitle || 'كل الامتحانات';
-  const header = ['الطالب', 'الامتحان', 'الدرجة', 'النسبة', 'التاريخ', 'تنبيهات'];
+  const header = ['الطالب', 'المجموعة', 'الامتحان', 'الدرجة', 'النسبة', 'التاريخ', 'تنبيهات'];
   const rows = list.map(function (r) {
     let alerts = '';
     try { const a = JSON.parse(r.events || '[]'); if (a.length) alerts = a.length; } catch (e) {}
@@ -1254,6 +1271,7 @@ function exportResultsXlsx() {
     const st = p >= 80 ? 2 : (p >= 50 ? 4 : 3);
     return [
       { v: r.userName, s: 0 },
+      { v: r.groupName || '', s: 0 },
       { v: r.examTitle, s: 0 },
       { v: r.score + ' / ' + r.total, s: st },
       { v: r.percent + '%', s: st },
@@ -1269,4 +1287,4 @@ function exportResultsXlsx() {
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast('اتحمّل ملف النتائج');
-}
+         }
