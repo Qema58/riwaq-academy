@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203as';
+const APP_BUILD = '20261204at';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -425,7 +425,7 @@ function renderExamView() {
   const choices = q.choices.map(function (c, k) {
     const sel = R.answers[R.i] === k + 1 ? ' sel' : '';
     return '<button class="choice' + sel + '" onclick="pick(' + (k + 1) + ')">' +
-      '<span class="k">' + ['أ', 'ب', 'ج', 'د'][k] + '</span><span>' + esc(c) + '</span></button>';
+      '<span class="k">' + ['أ', 'ب', 'ج', 'د'][k] + '</span><span dir="auto">' + esc(c) + '</span></button>';
   }).join('');
   view().innerHTML =
     '<section class="exam-shell"><div class="wrap">' +
@@ -437,7 +437,7 @@ function renderExamView() {
       '<div class="progress"><i style="width:' + pct + '%"></i></div>' +
       '<div class="card qcard">' +
         '<div class="qnum">السؤال ' + (R.i + 1) + '</div>' +
-        '<div class="qtext">' + esc(q.text) + '</div>' +
+        '<div class="qtext" dir="auto">' + esc(q.text) + '</div>' +
         choices +
         '<div class="qdots">' + dots + '</div>' +
         '<div class="exam-nav">' +
