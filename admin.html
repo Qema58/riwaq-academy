@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أكاديمية رواق — إدارة المعلمين</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='10' fill='%2312211D'/%3E%3Cpath d='M8 42V23a16 16 0 0 1 32 0v19' stroke='%23C99A3E' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=20261203r">
+<style>
+  .adm-wrap{max-width:900px;margin:0 auto;padding:24px 16px 60px}
+  .adm-card{background:#fff;border:1px solid #E7E1D5;border-radius:16px;padding:20px;margin-bottom:18px}
+  .adm-card h2{margin:0 0 4px;font-size:19px}
+  .adm-sub{color:#6B7A73;font-size:13px;margin:0 0 16px}
+  .adm-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .adm-row input{flex:1;min-width:220px;padding:11px 13px;border:1px solid #DDD6C8;border-radius:10px;font-family:inherit;font-size:15px}
+  .adm-btn{padding:11px 20px;border:0;border-radius:10px;background:#0F4D3C;color:#fff;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}
+  .adm-btn.ghost{background:#F3EFE6;color:#22352E;border:1px solid #DED7C7}
+  .adm-btn:disabled{opacity:.55;cursor:default}
+  table.adm-t{width:100%;border-collapse:collapse;font-size:14px}
+  table.adm-t th,table.adm-t td{padding:10px 8px;border-bottom:1px solid #EFEAE0;text-align:right}
+  table.adm-t th{color:#6B7A73;font-weight:600;font-size:13px}
+  .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+  .pill.on{background:#E6F4EC;color:#17694F}
+  .pill.off{background:#FBE9E6;color:#A33B2B}
+  .pill.owner{background:#FBF3DF;color:#8A6A1E}
+  .adm-out{margin-top:14px;padding:14px;border-radius:12px;background:#F7F4EC;border:1px dashed #D9D1BF;font-size:14px;line-height:1.9}
+  .adm-out b{font-family:ui-monospace,Menlo,monospace;direction:ltr;display:inline-block}
+  .adm-msg{margin-top:10px;font-size:14px}
+  .adm-msg.err{color:#A33B2B}
+  .adm-msg.ok{color:#17694F}
+  .adm-link{font-size:13px;color:#0F4D3C}
+</style>
+</head>
+<body>
+<header class="topbar" id="topbar">
+  <div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+    <a class="brand" href="index.html" style="display:flex;align-items:center;gap:10px;text-decoration:none">
+      <svg width="34" height="34" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M6 44V22a18 18 0 0 1 36 0v22" stroke="#C99A3E" stroke-width="3"/><path d="M6 44h36" stroke="#C99A3E" stroke-width="3"/></svg>
+      <span style="font-weight:800;font-size:18px">أكاديمية رواق</span>
+    </a>
+    <a class="adm-link" href="index.html">رجوع للمنصة</a>
+  </div>
+</header>
+
+<main class="adm-wrap">
+  <h1 style="font-size:24px;margin:8px 0 4px">إدارة المعلمين</h1>
+  <p class="adm-sub">الصفحة دي لمالك الأكاديمية بس. من هنا تضيف معلم، والنظام يعمل له اسم مستخدم وكلمة سر وشيت خاص بيه لوحده.</p>
+
+  <section class="adm-card" id="loginCard" hidden>
+    <h2>دخول المالك</h2>
+    <p class="adm-sub">سجّل بحساب المالك عشان تقدر تضيف معلمين.</p>
+    <div class="adm-row">
+      <input id="lgUser" placeholder="اسم المستخدم" autocomplete="username">
+      <input id="lgPass" type="password" placeholder="كلمة السر" autocomplete="current-password">
+      <button class="adm-btn" id="lgBtn">دخول</button>
+    </div>
+    <div class="adm-msg" id="lgMsg"></div>
+  </section>
+
+  <section class="adm-card" id="addCard" hidden>
+    <h2>إضافة معلم جديد</h2>
+    <p class="adm-sub">اكتب اسم المعلم بس — الباقي بيتولد تلقائيًا.</p>
+    <div class="adm-row">
+      <input id="tName" placeholder="مثال: أ. خالد إبراهيم">
+      <button class="adm-btn" id="addBtn">إنشاء حساب المعلم</button>
+    </div>
+    <div class="adm-out" id="addOut" hidden></div>
+    <div class="adm-msg" id="addMsg"></div>
+  </section>
+
+  <section class="adm-card" id="listCard" hidden>
+    <h2>المعلمون</h2>
+    <p class="adm-sub">كل معلم ليه شيت لوحده وطلابه لوحدهم.</p>
+    <table class="adm-t">
+      <thead><tr><th>المعلم</th><th>اسم المستخدم</th><th>طلاب</th><th>مجموعات</th><th>الحالة</th><th></th></tr></thead>
+      <tbody id="tBody"></tbody>
+    </table>
+    <div class="adm-msg" id="listMsg"></div>
+  </section>
+</main>
+
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbyAe6K_u0yCfYx4N8M7T_UEg_KIh2NFnJ-zbluRGPaDQzI4DE-9wKyYf7oxSYyL-FcalA/exec';
+let TOKEN = localStorage.getItem('riwaq_token') || '';
+let ME = null;
+try { ME = JSON.parse(localStorage.getItem('riwaq_user') || 'null'); } catch (e) { ME = null; }
+
+const $ = (id) => document.getElementById(id);
+
+async function api(action, payload) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action: action, payload: payload || {}, token: TOKEN }),
+    redirect: 'follow'
+  });
+  return JSON.parse(await res.text());
+}
+
+function msg(el, text, kind) {
+  el.textContent = text || '';
+  el.className = 'adm-msg' + (kind ? ' ' + kind : '');
+}
+
+function showLoggedIn() {
+  $('loginCard').hidden = true;
+  $('addCard').hidden = false;
+  $('listCard').hidden = false;
+  loadTeachers();
+}
+
+function showLogin(why) {
+  $('loginCard').hidden = false;
+  $('addCard').hidden = true;
+  $('listCard').hidden = true;
+  if (why) msg($('lgMsg'), why, 'err');
+}
+
+async function checkSession() {
+  if (!TOKEN) { showLogin(''); return; }
+  try {
+    const r = await api('me', {});
+    if (!r || !r.ok) { TOKEN = ''; showLogin('الجلسة انتهت، سجّل الدخول تاني'); return; }
+    ME = r.user;
+    if (!r.user.isOwner) { showLogin('الحساب ده مش مالك الأكاديمية.'); return; }
+    showLoggedIn();
+  } catch (e) {
+    showLogin('مش عارف أوصل للسيرفر، جرّب تاني');
+  }
+}
+
+$('lgBtn').onclick = async function () {
+  const u = $('lgUser').value.trim();
+  const p = $('lgPass').value;
+  if (!u || !p) { msg($('lgMsg'), 'اكتب اسم المستخدم وكلمة السر', 'err'); return; }
+  this.disabled = true;
+  msg($('lgMsg'), 'بيدخل…');
+  try {
+    const r = await api('login', { username: u, password: p });
+    if (!r.ok) { msg($('lgMsg'), r.error || 'دخول غير صحيح', 'err'); return; }
+    if (!r.user.isOwner) { msg($('lgMsg'), 'الحساب ده مش مالك الأكاديمية.', 'err'); return; }
+    TOKEN = r.token; ME = r.user;
+    localStorage.setItem('riwaq_token', TOKEN);
+    localStorage.setItem('riwaq_user', JSON.stringify(ME));
+    msg($('lgMsg'), '');
+    showLoggedIn();
+  } catch (e) {
+    msg($('lgMsg'), 'مشكلة في الاتصال، جرّب تاني', 'err');
+  } finally {
+    this.disabled = false;
+  }
+};
+
+$('addBtn').onclick = async function () {
+  const name = $('tName').value.trim();
+  if (!name) { msg($('addMsg'), 'اكتب اسم المعلم', 'err'); return; }
+  this.disabled = true;
+  msg($('addMsg'), 'بيعمل الحساب والشيت…');
+  try {
+    const r = await api('addTeacher', { name: name });
+    if (!r.ok) { msg($('addMsg'), r.error || 'معرفتش أضيف المعلم', 'err'); return; }
+    msg($('addMsg'), '');
+    $('tName').value = '';
+    const out = $('addOut');
+    out.hidden = false;
+    out.innerHTML =
+      '<div>اتعمل حساب <b style="font-family:inherit">' + esc(r.teacher.name) + '</b></div>' +
+      '<div>اسم المستخدم: <b>' + esc(r.teacher.username) + '</b></div>' +
+      '<div>كلمة السر: <b>' + esc(r.teacher.password) + '</b></div>' +
+      '<div><a class="adm-link" href="' + esc(r.sheetUrl) + '" target="_blank" rel="noopener">شيت المعلم على Google Sheets</a></div>' +
+      '<div style="color:#6B7A73;font-size:13px;margin-top:6px">سلّم البيانات دي للمعلم، وغيّرها من الشيت لو حبيت.</div>';
+    loadTeachers();
+  } catch (e) {
+    msg($('addMsg'), 'مشكلة في الاتصال، جرّب تاني', 'err');
+  } finally {
+    this.disabled = false;
+  }
+};
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function loadTeachers() {
+  const body = $('tBody');
+  body.innerHTML = '<tr><td colspan="6" style="color:#6B7A73">بتحميل…</td></tr>';
+  try {
+    const r = await api('teachers', {});
+    if (!r.ok) { msg($('listMsg'), r.error || 'معرفتش أجيب المعلمين', 'err'); body.innerHTML = ''; return; }
+    msg($('listMsg'), '');
+    body.innerHTML = r.teachers.map(function (t, i) {
+      const isOwnerRow = i === 0;
+      return '<tr>' +
+        '<td>' + esc(t.name) + (isOwnerRow ? ' <span class="pill owner">المالك</span>' : '') + '</td>' +
+        '<td style="font-family:ui-monospace,Menlo,monospace;direction:ltr;text-align:right">' + esc(t.username) + '</td>' +
+        '<td>' + (t.students || 0) + '</td>' +
+        '<td>' + (t.groups || 0) + '</td>' +
+        '<td><span class="pill ' + (t.active ? 'on' : 'off') + '">' + (t.active ? 'نشط' : 'موقوف') + '</span></td>' +
+        '<td>' + (isOwnerRow ? '' : '<button class="adm-btn ghost" data-id="' + esc(t.id) + '" data-active="' + (t.active ? '1' : '0') + '">' + (t.active ? 'إيقاف' : 'تفعيل') + '</button>') + '</td>' +
+        '</tr>';
+    }).join('');
+    body.querySelectorAll('button[data-id]').forEach(function (b) {
+      b.onclick = async function () {
+        const id = b.getAttribute('data-id');
+        const active = b.getAttribute('data-active') !== '1';
+        b.disabled = true;
+        try {
+          const res = await api('setTeacherActive', { id: id, active: active });
+          if (!res.ok) { msg($('listMsg'), res.error || 'معرفتش أعدّل', 'err'); b.disabled = false; return; }
+          loadTeachers();
+        } catch (e) {
+          msg($('listMsg'), 'مشكلة في الاتصال', 'err');
+          b.disabled = false;
+        }
+      };
+    });
+  } catch (e) {
+    msg($('listMsg'), 'مشكلة في الاتصال', 'err');
+  }
+}
+
+checkSession();
+</script>
+</body>
+</html>
