@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ac';
+const APP_BUILD = '20261203ad';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1232,10 +1232,35 @@ function editStudent(id) {
     '<div class="field"><label>اسم المستخدم</label><input class="input mono" id="es-user" value="' + esc(s.username) + '" dir="ltr"></div>' +
     '<div class="field"><label>كلمة السر</label><input class="input mono" id="es-pass" value="' + esc(s.password || '') + '" dir="ltr"></div>' +
     '<div class="hint" id="es-err" style="color:#b3402e"></div>' +
+    '<h4 style="margin:14px 0 6px">الامتحانات لهذا الطالب</h4><div class="hint" style="margin-bottom:6px">«إظهار» بيفتح الامتحان للطالب ده لوحده، وبيسمح بمحاولة جديدة (بكود جديد لو الامتحان بأكواد) والنتيجة القديمة بتفضل.</div>' +
+    '<div id="es-exams" class="hint">جاري التحميل...</div>' +
     '<div class="modal-actions"><button class="btn btn-primary" id="es-save" onclick="saveStudentEdit(\'' + esc(s.id) + '\')">حفظ</button>' +
     '<button class="btn btn-ghost" onclick="document.getElementById(\'editst-modal\').remove()">إلغاء</button></div>' +
     '</div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
+  loadStudentExams(s.id);
+}
+
+async function loadStudentExams(uid) {
+  const box = document.getElementById('es-exams');
+  const r = await api('studentExams', { userId: uid });
+  if (!box) return;
+  if (!r || !r.ok) { box.textContent = 'مش قادر أحمّل الامتحانات'; return; }
+  box.className = '';
+  box.innerHTML = r.exams.map(function (e) {
+    const vis = e.granted ? 'ظاهر له (استثناء)' : (e.published && e.groupVisible ? (e.attempts ? 'اتحل' : 'ظاهر (المجموعة)') : 'مش ظاهر');
+    return '<div class="row-flex" style="justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #eee">' +
+      '<div><b>' + esc(e.title) + '</b><div class="hint">' + vis + (e.attempts ? ' — محاولات: ' + e.attempts + '، أفضل نتيجة ' + e.best + '%' : '') + '</div></div>' +
+      '<button class="btn ' + (e.granted ? 'btn-danger' : 'btn-primary') + ' btn-sm" onclick="toggleStudentExam(\'' + esc(uid) + '\',\'' + esc(e.examId) + '\',' + (e.granted ? 'false' : 'true') + ')">' + (e.granted ? 'إيقاف الإظهار' : (e.attempts ? 'إعادة فتح' : 'إظهار له')) + '</button></div>';
+  }).join('');
+}
+
+async function toggleStudentExam(uid, examId, on) {
+  const r = await api('setStudentExam', { userId: uid, examId: examId, on: on });
+  if (!r || !r.ok) { toast((r && r.error) || 'فشل', true); return; }
+  toast(on ? ('اتفتح الامتحان للطالب' + (r.code ? ' — الكود الجديد: ' + r.code : '')) : 'اتقفل الاستثناء');
+  clearApiCache();
+  loadStudentExams(uid);
 }
 
 async function saveStudentEdit(id) {
