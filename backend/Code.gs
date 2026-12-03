@@ -387,7 +387,9 @@ function apiExam(p, u) {
     if (String(exam.published).toLowerCase() !== 'true') return { ok: false, error: 'الامتحان مش متاح دلوقتي' };
     if (!examVisibleTo(exam, u)) return { ok: false, error: 'الامتحان مش متاح لمجموعتك' };
     if (alreadyAttempted(exam.id, u.id)) return { ok: false, error: 'انت خلّصت الامتحان ده' };
-    if (!codeFor(exam.id, u.id)) return { ok: false, error: 'محتاج كود الدخول من المعلم' };
+    if (codesForExam(exam.id).length && !codeFor(exam.id, u.id)) {
+      return { ok: false, error: 'محتاج كود الدخول من المعلم' };
+    }
   }
   var qs = [];
   var all = readRows('Questions');
@@ -672,6 +674,15 @@ function alreadyAttempted(examId, userId) {
     if (String(subs[i].examId) === String(examId) && String(subs[i].userId) === String(userId)) return true;
   }
   return false;
+}
+
+function codesForExam(examId) {
+  var codes = readRows('Codes');
+  var out = [];
+  for (var i = 0; i < codes.length; i++) {
+    if (String(codes[i].examId) === String(examId)) out.push(codes[i]);
+  }
+  return out;
 }
 
 function codeFor(examId, userId) {
