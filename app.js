@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203aa';
+const APP_BUILD = '20261203ab';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -712,12 +712,12 @@ async function saveExamGroups(examId) {
   const modalEl = document.getElementById('access-modal');
   if (modalEl) modalEl.remove();
   const cur = S.exams.find(function (x) { return x.id === examId; });
-  if (cur) cur.groups = chosen.join(',');
-  toast(chosen.length ? 'الامتحان بقى لمجموعات محددة' : 'الامتحان بقى مش ظاهر لأي طالب');
+  if (cur) { cur.groups = chosen.join(','); if (chosen.length) cur.published = true; }
+  toast(chosen.length ? (exam.published ? 'الامتحان بقى لمجموعات محددة' : 'الامتحان اتفتح وبقى ظاهر للمجموعات المحددة') : 'الامتحان بقى مش ظاهر لأي طالب');
   const res = await api('saveExam', {
     exam: {
       id: examId, title: exam.title, level: exam.level, description: exam.description,
-      durationMin: exam.durationMin, published: exam.published, groups: chosen,
+      durationMin: exam.durationMin, published: (chosen.length ? true : exam.published), groups: chosen,
       questions: exam.questions.map(function (q) {
         return { text: q.text, choices: q.choices, correct: q.correct, points: q.points };
       })
@@ -1035,7 +1035,7 @@ async function toggleExamForGroup(examId, groupId, on) {
   const res = await api('saveExam', {
     exam: {
       id: examId, title: exam.title, level: exam.level, description: exam.description,
-      durationMin: exam.durationMin, published: exam.published, groups: ids,
+      durationMin: exam.durationMin, published: (ids.length ? true : exam.published), groups: ids,
       questions: (exam.questions || []).map(function (q) {
         return { text: q.text, choices: q.choices, correct: q.correct, points: q.points };
       })
