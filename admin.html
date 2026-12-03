@@ -45,7 +45,7 @@
 
 <main class="adm-wrap">
   <h1 style="font-size:24px;margin:8px 0 4px">إدارة المعلمين</h1>
-  <p class="adm-sub">الصفحة دي لمالك الأكاديمية بس. من هنا تضيف معلم، والنظام يعمل له اسم مستخدم وكلمة سر وشيت خاص بيه لوحده.</p>
+  <p class="adm-sub">الصفحة دي لمالك الأكاديمية بس. من هنا تضيف معلم، والنظام يعمل له اسم مستخدم وكلمة سر.</p>
 
   <section class="adm-card" id="loginCard" hidden>
     <h2>دخول المالك</h2>
@@ -71,7 +71,7 @@
 
   <section class="adm-card" id="listCard" hidden>
     <h2>المعلمون</h2>
-    <p class="adm-sub">كل معلم ليه شيت لوحده وطلابه لوحدهم.</p>
+    <p class="adm-sub">كل معلم ليه طلابه ومجموعاته وامتحاناته لوحده.</p>
     <table class="adm-t">
       <thead><tr><th>المعلم</th><th>اسم المستخدم</th><th>طلاب</th><th>مجموعات</th><th>الحالة</th><th></th></tr></thead>
       <tbody id="tBody"></tbody>
@@ -81,7 +81,7 @@
 </main>
 
 <script>
-const API_URL = 'https://script.google.com/macros/s/AKfycbyAe6K_u0yCfYx4N8M7T_UEg_KIh2NFnJ-zbluRGPaDQzI4DE-9wKyYf7oxSYyL-FcalA/exec';
+const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 let TOKEN = localStorage.getItem('riwaq_token') || '';
 let ME = null;
 try { ME = JSON.parse(localStorage.getItem('riwaq_user') || 'null'); } catch (e) { ME = null; }
@@ -156,7 +156,7 @@ $('addBtn').onclick = async function () {
   const name = $('tName').value.trim();
   if (!name) { msg($('addMsg'), 'اكتب اسم المعلم', 'err'); return; }
   this.disabled = true;
-  msg($('addMsg'), 'بيعمل الحساب والشيت…');
+  msg($('addMsg'), 'بيعمل الحساب…');
   try {
     const r = await api('addTeacher', { name: name });
     if (!r.ok) { msg($('addMsg'), r.error || 'معرفتش أضيف المعلم', 'err'); return; }
@@ -168,8 +168,7 @@ $('addBtn').onclick = async function () {
       '<div>اتعمل حساب <b style="font-family:inherit">' + esc(r.teacher.name) + '</b></div>' +
       '<div>اسم المستخدم: <b>' + esc(r.teacher.username) + '</b></div>' +
       '<div>كلمة السر: <b>' + esc(r.teacher.password) + '</b></div>' +
-      '<div><a class="adm-link" href="' + esc(r.sheetUrl) + '" target="_blank" rel="noopener">شيت المعلم على Google Sheets</a></div>' +
-      '<div style="color:#6B7A73;font-size:13px;margin-top:6px">سلّم البيانات دي للمعلم، وغيّرها من الشيت لو حبيت.</div>';
+      '<div style="color:#6B7A73;font-size:13px;margin-top:6px">سلّم البيانات دي للمعلم.</div>';
     loadTeachers();
   } catch (e) {
     msg($('addMsg'), 'مشكلة في الاتصال، جرّب تاني', 'err');
