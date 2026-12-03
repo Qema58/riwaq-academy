@@ -540,12 +540,19 @@ function apiDeleteExam(p) {
 
 function apiResults(p) {
   var subs = readRows('Submissions');
+  var users = readRows('Users');
+  var groups = readRows('Groups');
+  var gOf = {}, gName = {};
+  for (var u = 0; u < users.length; u++) gOf[String(users[u].id)] = String(users[u].groupId || '');
+  for (var g = 0; g < groups.length; g++) gName[String(groups[g].id)] = groups[g].name;
   var out = [];
   for (var i = 0; i < subs.length; i++) {
     if (p.examId && String(subs[i].examId) !== String(p.examId)) continue;
+    var gid = gOf[String(subs[i].userId)] || '';
     out.push({
       id: subs[i].id, examId: subs[i].examId, examTitle: subs[i].examTitle,
       userName: subs[i].userName, userId: subs[i].userId,
+      groupId: gid, groupName: gName[gid] || 'بدون مجموعة',
       score: Number(subs[i].score), total: Number(subs[i].total),
       percent: Number(subs[i].percent), submittedAt: subs[i].submittedAt,
       events: subs[i].events
