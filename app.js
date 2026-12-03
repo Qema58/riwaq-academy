@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203d';
+const APP_BUILD = '20261203e';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -763,6 +763,8 @@ async function tabResults() {
   body.innerHTML =
     '<div class="row-flex" style="margin-bottom:14px">' +
       '<select class="input" style="max-width:280px" onchange="filterResults(this.value)">' + opts + '</select>' +
+      '<button class="btn btn-primary btn-sm" onclick="downloadAllResultsPDF()">تحميل كل النتائج PDF</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="exportResultsXlsx()">تحميل Excel</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="exportCsv()">تنزيل CSV</button>' +
     '</div>' +
     '<div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الامتحان</th><th>الدرجة</th><th>النسبة</th><th>التاريخ</th><th>تنبيهات</th></tr></thead>' +
@@ -1169,3 +1171,86 @@ try {
     });
   }).observe(document.body, { childList: true });
 } catch (e) {}
+
+/* ------------------------------- كل النتائج: PDF واحد + Excel ملون */
+function _currentExamFilter() {
+  const sel = document.querySelector('#tab-body select');
+  return sel ? sel.value : '';
+}
+function _resultsList() {
+  const examId = _currentExamFilter();
+  return (S.resultsCache || []).filter(function (r) { return !examId || r.examId === examId; });
+}
+function downloadAllResultsPDF() {
+  const list = _resultsList();
+  if (!list.length) { toast('مفيش نتايج للتحميل', true); return; }
+  const examName = list[0].examTitle || 'كل الامتحانات';
+  const sum = list.reduce(function (a, r) { return a + Number(r.percent || 0); }, 0);
+  const avg = Math.round(sum / list.length);
+  const rows = list.map(function (r, i) {
+    let alerts = '';
+    try { const a = JSON.parse(r.events || '[]'); if (a.length) alerts = a.length + ' تنبيه'; } catch (e) {}
+    const cls = r.percent >= 80 ? 'ok' : (r.percent >= 50 ? 'mid' : 'no');
+    return '<tr><td class="n">' + (i + 1) + '</td><td>' + esc(r.userName) + '</td>' +
+      '<td>' + esc(r.examTitle) + '</td>' +
+      '<td class="' + cls + '">' + r.score + ' / ' + r.total + '</td>' +
+      '<td class="' + cls + '">' + r.percent + '%</td>' +
+      '<td>' + fmtDate(r.submittedAt) + '</td>' +
+      '<td class="no">' + alerts + '</td></tr>';
+  }).join('');
+  const html = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+    '<title>النتائج — ' + esc(examName) + '</title><style>' +
+    '@page{size:A4 landscape;margin:12mm}' +
+    'body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;color:#12211D;margin:0}' +
+    '.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #12211D;padding-bottom:8px}' +
+    '.brand{font-size:19px;font-weight:800}.brand span{color:#C99A3E}' +
+    '.meta{font-size:11px;color:#5A6B64;text-align:left;line-height:1.7}' +
+    '.sum{margin:12px 0;font-size:12px;color:#40544C}' +
+    '.sum b{font-size:15px;color:#12211D}' +
+    'table{width:100%;border-collapse:collapse;font-size:11px}' +
+    'th{background:#12211D;color:#fff;padding:7px;text-align:right;font-weight:700}' +
+    'td{border-bottom:1px solid #E4E9E6;padding:6px 7px}' +
+    'td.n{width:24px;color:#5A6B64}.ok{color:#1E7A46;font-weight:700}.mid{color:#9A6B10;font-weight:700}.no{color:#B3261E;font-weight:700}' +
+    '.ft{margin-top:12px;font-size:10px;color:#7A8B84;border-top:1px solid #E4E9E6;padding-top:6px}' +
+    '</style></head><body>' +
+    '<div class="hd"><div class="brand">أكاديمية <span>رواق</span></div>' +
+    '<div class="meta">كشف نتائج — ' + esc(examName) + '<br>' + fmtDate(new Date().toISOString()) + '</div></div>' +
+    '<div class="sum">عدد النتائج: <b>' + list.length + '</b> &nbsp;·&nbsp; المتوسط: <b>' + avg + '%</b></div>' +
+    '<table><thead><tr><th>#</th><th>الطالب</th><th>الامتحان</th><th>الدرجة</th><th>النسبة</th><th>التاريخ</th><th>تنبيهات</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody></table>' +
+    '<div class="ft">أكاديمية رواق — عند الطباعة اختار «حفظ كـ PDF».</div></body></html>';
+  const w = window.open('', '_blank');
+  if (!w) { toast('المتصفح منع فتح نافذة الطباعة — اسمح بالنوافذ المنبثقة', true); return; }
+  w.document.open(); w.document.write(html); w.document.close();
+  w.focus();
+  setTimeout(function () { try { w.print(); } catch (e) {} }, 500);
+}
+
+function exportResultsXlsx() {
+  const list = _resultsList();
+  if (!list.length) { toast('مفيش نتايج للتحميل', true); return; }
+  const examName = list[0].examTitle || 'كل الامتحانات';
+  const header = ['الطالب', 'الامتحان', 'الدرجة', 'النسبة', 'التاريخ', 'تنبيهات'];
+  const rows = list.map(function (r) {
+    let alerts = '';
+    try { const a = JSON.parse(r.events || '[]'); if (a.length) alerts = a.length; } catch (e) {}
+    const p = Number(r.percent || 0);
+    const st = p >= 80 ? 2 : (p >= 50 ? 4 : 3);
+    return [
+      { v: r.userName, s: 0 },
+      { v: r.examTitle, s: 0 },
+      { v: r.score + ' / ' + r.total, s: st },
+      { v: r.percent + '%', s: st },
+      { v: fmtDate(r.submittedAt), s: 0 },
+      { v: alerts, s: 0 }
+    ];
+  });
+  const data = buildXlsx('نتائج ' + examName, header, rows);
+  const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'نتائج-' + String(examName).replace(/[\\/:*?"<>|]/g, '-') + '.xlsx';
+  document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('اتحمّل ملف النتائج');
+       }
