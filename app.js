@@ -384,7 +384,7 @@ async function renderDashboard() {
   view().innerHTML = '<section class="section"><div class="wrap"><p class="hint">بيتحمّل…</p></div></section>';
   const res = await api('exams');
   S.exams = (res && res.exams) || [];
-  const tabs = [['overview', 'نظرة عامة'], ['exams', 'الامتحانات'], ['results', 'النتائج'], ['students', 'الطلاب']];
+  const tabs = [['overview', 'نظرة عامة'], ['exams', 'الامتحانات'], ['results', 'النتائج'], ['groups', 'المجموعات']];
   const tabHtml = tabs.map(function (t) {
     return '<button class="tab' + (S.teacherTab === t[0] ? ' active' : '') + '" onclick="switchTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('');
@@ -398,7 +398,7 @@ async function renderDashboard() {
   if (S.teacherTab === 'overview') return tabOverview();
   if (S.teacherTab === 'exams') return tabExams();
   if (S.teacherTab === 'results') return tabResults();
-  if (S.teacherTab === 'students') return tabStudents();
+  if (S.teacherTab === 'groups') return tabGroups();
 }
 
 function switchTab(t) {
@@ -641,39 +641,103 @@ function exportCsv() {
   a.click();
 }
 
-async function tabStudents() {
+async function tabGroups() {
   const body = document.getElementById('tab-body');
-  const res = await api('students');
-  const students = (res && res.students) || [];
-  const rows = students.map(function (s) {
-    return '<tr><td>' + esc(s.name) + '</td><td class="mono">' + esc(s.username) + '</td><td>' + esc(s.level || '—') + '</td>' +
-      '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
-  }).join('') || '<tr><td colspan="4" class="hint">مفيش طلاب.</td></tr>';
+  const gres = await api('groups');
+  const groups = (gres && gres.groups) || [];
+  const sres = await api('students');
+  const students = (sres && sres.students) || [];
+  const cards = groups.map(function (g) {
+    const kids = students.filter(function (s) { return String(s.groupId) === String(g.id); });
+    const rows = kids.map(function (s) {
+      return '<tr><td>' + esc(s.name) + '</td>' +
+        '<td class="mono">' + esc(s.username) + '</td>' +
+        '<td class="mono">' + esc(s.password || '') + '</td>' +
+        '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
+    }).join('') || '<tr><td colspan="4" class="hint">مفيش طلاب في المجموعة دي لسه.</td></tr>';
+    return '<div class="card" style="padding:18px;margin-bottom:16px">' +
+      '<div class="row-flex" style="justify-content:space-between">' +
+        '<h3 style="font-size:18px">' + esc(g.name) + ' <span class="chip">' + kids.length + ' طالب</span></h3>' +
+        (g.id === 'g-default' ? '' : '<button class="btn btn-danger btn-sm" onclick="delGroup(\'' + g.id + '\',\'' + esc(g.name).replace(/'/g, '') + '\')">حذف المجموعة</button>') +
+      '</div>' +
+      '<div class="row-flex" style="margin:12px 0">' +
+        '<input class="input" id="add-name-' + g.id + '" placeholder="اسم الطالب الجديد" style="max-width:300px">' +
+        '<button class="btn btn-primary btn-sm" onclick="addStudentToGroup(\'' + g.id + '\')">إضافة طالب</button>' +
+        '<span class="hint">اسم المستخدم وكلمة السر بيتولّدوا تلقائي.</span>' +
+      '</div>' +
+      '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة السر</th><th></th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>' +
+    '</div>';
+  }).join('') || '<div class="empty">مفيش مجموعات — اعمل مجموعة جديدة من فوق.</div>';
   body.innerHTML =
     '<div class="card" style="padding:18px;margin-bottom:18px">' +
-      '<h3 style="font-size:17px;margin-bottom:12px">إضافة طالب</h3>' +
-      '<div class="form-grid">' +
-        '<div class="field"><label>الاسم</label><input class="input" id="st-name" placeholder="اسم الطالب"></div>' +
-        '<div class="field"><label>اسم المستخدم</label><input class="input" id="st-user" placeholder="sara.khaled" dir="ltr"></div>' +
-        '<div class="field"><label>كلمة السر</label><input class="input" id="st-pass" value="Student@2026" dir="ltr"></div>' +
-        '<div class="field"><label>المستوى</label><input class="input" id="st-level" placeholder="A1 / A2 / B1"></div>' +
+      '<h3 style="font-size:17px;margin-bottom:10px">مجموعة جديدة</h3>' +
+      '<div class="row-flex">' +
+        '<input class="input" id="grp-name" placeholder="اسم المجموعة (مثال: مجموعة السبت A1)" style="max-width:320px">' +
+        '<button class="btn btn-primary btn-sm" onclick="addGroup()">إنشاء مجموعة</button>' +
       '</div>' +
-      '<button class="btn btn-primary btn-sm" style="margin-top:10px" onclick="addStudent()">إضافة</button>' +
-    '</div>' +
-    '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>المستوى</th><th></th></tr></thead>' +
-    '<tbody>' + rows + '</tbody></table></div>';
+    '</div>' + cards;
 }
 
-async function addStudent() {
-  const name = document.getElementById('st-name').value.trim();
-  const username = document.getElementById('st-user').value.trim();
-  const password = document.getElementById('st-pass').value;
-  const level = document.getElementById('st-level').value.trim();
-  if (!name || !username) { toast('اكتب الاسم واسم المستخدم', true); return; }
-  const res = await api('addUser', { name: name, username: username, password: password, level: level, role: 'student' });
+async function addGroup() {
+  const el = document.getElementById('grp-name');
+  const name = el.value.trim();
+  if (!name) { toast('اكتب اسم المجموعة', true); return; }
+  const res = await api('saveGroup', { name: name });
+  if (!res || !res.ok) { toast((res && res.error) || 'فشل إنشاء المجموعة', true); return; }
+  toast('المجموعة اتعملت');
+  tabGroups();
+}
+
+async function delGroup(id, name) {
+  if (!confirm('تحذف مجموعة "' + name + '"؟ الطلاب هيتنقلوا للمجموعة الافتراضية.')) return;
+  const res = await api('deleteGroup', { id: id });
+  if (!res || !res.ok) { toast((res && res.error) || 'فشل الحذف', true); return; }
+  toast('المجموعة اتحذفت');
+  tabGroups();
+}
+
+async function addStudentToGroup(groupId) {
+  const el = document.getElementById('add-name-' + groupId);
+  const name = el.value.trim();
+  if (!name) { toast('اكتب اسم الطالب', true); return; }
+  el.disabled = true;
+  const res = await api('addUser', { name: name, groupId: groupId, role: 'student' });
+  el.disabled = false;
   if (!res || !res.ok) { toast((res && res.error) || 'فشلت الإضافة', true); return; }
-  toast('الطالب اتضاف');
-  tabStudents();
+  el.value = '';
+  showCreds(res.user);
+  tabGroups();
+}
+
+function showCreds(u) {
+  const html = '<div class="modal-bg" id="creds-modal"><div class="modal" style="max-width:520px">' +
+    '<h3>بيانات دخول ' + esc(u.name) + '</h3>' +
+    '<p class="hint">دي البيانات اللي الطالب هيدخل بيها — انسخها وابعتها له.</p>' +
+    '<div class="field"><label>اسم المستخدم</label>' +
+      '<div class="row-flex"><input class="input mono" id="cr-user" value="' + esc(u.username) + '" readonly>' +
+      '<button class="btn btn-ghost btn-sm" onclick="copyVal(\'cr-user\',this)">نسخ</button></div></div>' +
+    '<div class="field"><label>كلمة السر</label>' +
+      '<div class="row-flex"><input class="input mono" id="cr-pass" value="' + esc(u.password) + '" readonly>' +
+      '<button class="btn btn-ghost btn-sm" onclick="copyVal(\'cr-pass\',this)">نسخ</button></div></div>' +
+    '<div class="modal-actions">' +
+      '<button class="btn btn-primary" onclick="document.getElementById(\'creds-modal\').remove()">تمام</button>' +
+      '<button class="btn btn-ghost" onclick="copyVal(\'cr-user\',this);copyVal(\'cr-pass\',this)">نسخ الاتنين</button>' +
+    '</div>' +
+  '</div></div>';
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+function copyVal(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.removeAttribute('readonly');
+  el.select();
+  let done = false;
+  try { done = document.execCommand('copy'); } catch (e) {}
+  el.setAttribute('readonly', 'readonly');
+  if (!done && navigator.clipboard) { navigator.clipboard.writeText(el.value); done = true; }
+  if (btn) { const t = btn.textContent; btn.textContent = 'اتنسخ ✓'; setTimeout(function () { btn.textContent = t; }, 1500); }
 }
 
 async function delStudent(id, name) {
@@ -681,7 +745,7 @@ async function delStudent(id, name) {
   const res = await api('deleteUser', { id: id });
   if (!res || !res.ok) { toast('فشل الحذف', true); return; }
   toast('اتحذف');
-  tabStudents();
+  tabGroups();
 }
 
 /* ---------------------------------------------------------- boot */
