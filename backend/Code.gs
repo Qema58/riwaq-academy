@@ -31,6 +31,7 @@ var SCHEMA = {
 /* ---------------------------------------------------------------- entry points */
 
 function doGet(e) {
+  try { DriveApp.getRootFolder().getName(); } catch (err) { /* asks for the Drive scope once */ }
   var p = (e && e.parameter) || {};
   var res = route(p.payload || null);
   if (p.callback) {
