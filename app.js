@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203an';
+const APP_BUILD = '20261203ao';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -343,6 +343,27 @@ function logEvent(type) {
   if (R.events.length <= 6) toast('تم تسجيل: ' + type);
 }
 
+/* true لو النقطة دي فوق نص فعلي (مش خلفية أو مساحة فاضية) */
+let LAST_PT = null;
+document.addEventListener('mousedown', function (e) { LAST_PT = { x: e.clientX, y: e.clientY, t: Date.now() }; }, true);
+document.addEventListener('touchstart', function (e) { const t = e.touches && e.touches[0]; if (t) LAST_PT = { x: t.clientX, y: t.clientY, t: Date.now() }; }, true);
+function textAt(x, y) {
+  try {
+    let node = null, off = 0;
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); if (p) { node = p.offsetNode; off = p.offset; } }
+    else if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); if (r) { node = r.startContainer; off = r.startOffset; } }
+    if (!node || node.nodeType !== 3 || !String(node.nodeValue || '').trim()) return false;
+    const rg = document.createRange();
+    rg.selectNodeContents(node);
+    const rects = rg.getClientRects();
+    for (let i = 0; i < rects.length; i++) {
+      const c = rects[i];
+      if (x >= c.left - 2 && x <= c.right + 2 && y >= c.top - 2 && y <= c.bottom + 2) return true;
+    }
+  } catch (err) {}
+  return false;
+}
+
 let AWAY_AT = 0;
 
 function inExam() { return !!(R.exam && document.getElementById('timer')); }
@@ -370,10 +391,16 @@ document.addEventListener('cut', function () {
   if (inExam()) { logEvent('cut'); }
 });
 document.addEventListener('contextmenu', function (e) {
-  if (inExam()) { e.preventDefault(); logEvent('right-click'); toast('الكليك اليمين ممنوع — تم تسجيل المحاولة', true); }
+  if (inExam()) {
+    e.preventDefault();
+    if (textAt(e.clientX, e.clientY)) { logEvent('right-click'); toast('الكليك اليمين ممنوع — تم تسجيل المحاولة', true); }
+  }
 });
 document.addEventListener('selectstart', function (e) {
-  if (inExam()) { e.preventDefault(); logEvent('select'); }
+  if (inExam()) {
+    e.preventDefault();
+    if (LAST_PT && (Date.now() - LAST_PT.t) < 1500 && textAt(LAST_PT.x, LAST_PT.y)) logEvent('select');
+  }
 });
 document.addEventListener('keydown', function (e) {
   if (!inExam()) return;
