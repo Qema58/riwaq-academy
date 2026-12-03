@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203i';
+const APP_BUILD = '20261203j';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -499,7 +499,7 @@ async function renderDashboard() {
       '<div id="tab-body"><p class="hint">…</p></div>' +
     '</div></section>';
   if (S.teacherTab === 'overview') return tabOverview();
-  if (S.teacherTab === 'exams') return tabExams();
+  if (S.teacherTab === 'exams') { if (!S.groupsCache) api('groups').then(function (r) { if (r && r.groups) { S.groupsCache = r.groups; tabExams(); } }); return tabExams(); }
   if (S.teacherTab === 'results') return tabResults();
   if (S.teacherTab === 'groups') return tabGroups();
 }
@@ -532,6 +532,14 @@ async function tabOverview() {
     '<tbody>' + rows + '</tbody></table></div>';
 }
 
+function visibilityChip(e) {
+  const ids = String(e.groups || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  if (!ids.length) return '<span class="chip green">يظهر لكل الطلاب</span>';
+  const names = (S.groupsCache || []).filter(function (g) { return ids.indexOf(String(g.id)) > -1; }).map(function (g) { return g.name; });
+  const label = names.length ? names.join('، ') : ids.length + ' مجموعة';
+  return '<span class="chip brass">' + esc(label) + '</span>';
+}
+
 function tabExams() {
   const body = document.getElementById('tab-body');
   const rows = S.exams.map(function (e) {
@@ -540,20 +548,19 @@ function tabExams() {
       '<td>' + esc(e.level || '—') + '</td>' +
       '<td>' + e.questions + '</td>' +
       '<td>' + e.durationMin + ' د</td>' +
-      '<td>' + (e.published ? '<span class="chip green">مفتوح</span>' : '<span class="chip coral">مخفي</span>') + '</td>' +
+      '<td>' + visibilityChip(e) + '</td>' +
       '<td><div class="row-flex">' +
+        '<button class="btn btn-primary btn-sm" onclick="openExamAccess(\'' + e.id + '\')">التحكم</button>' +
         '<button class="btn btn-ghost btn-sm" onclick="editExam(\'' + e.id + '\')">تعديل</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="togglePublish(\'' + e.id + '\',' + (!e.published) + ')">' + (e.published ? 'إخفاء' : 'فتح') + '</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="openExamAccess(\'' + e.id + '\')">المجموعات والأكواد</button>' +
         '<button class="btn btn-danger btn-sm" onclick="delExam(\'' + e.id + '\',\'' + esc(e.title).replace(/'/g, '') + '\')">حذف</button>' +
       '</div></td></tr>';
   }).join('') || '<tr><td colspan="6" class="hint">مفيش امتحانات — اضغط "امتحان جديد".</td></tr>';
   body.innerHTML =
     '<div class="row-flex" style="margin-bottom:14px">' +
       '<button class="btn btn-primary" onclick="editExam(null)">+ امتحان جديد</button>' +
-      '<span class="hint">أي امتحان جديد بيبدأ مخفي لحد ما تفتحه.</span>' +
+      '<span class="hint">من «التحكم» تختار مين يشوف الامتحان وتصدر الأكواد.</span>' +
     '</div>' +
-    '<div class="table-wrap"><table><thead><tr><th>الامتحان</th><th>المستوى</th><th>أسئلة</th><th>المدة</th><th>الحالة</th><th></th></tr></thead>' +
+    '<div class="table-wrap"><table><thead><tr><th>الامتحان</th><th>المستوى</th><th>أسئلة</th><th>المدة</th><th>يظهر لـ</th><th></th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table></div>';
 }
 
@@ -610,7 +617,11 @@ async function openExamAccess(examId) {
   }).join('') || '<tr><td colspan="4" class="hint">مفيش أكواد لسه — اضغط "إصدار أكواد".</td></tr>';
   document.body.insertAdjacentHTML('beforeend',
     '<div class="modal-bg" id="access-modal"><div class="modal" style="max-width:720px">' +
-      '<h3>الوصول والأكواد — ' + esc(exam.title) + '</h3>' +
+      '<h3>التحكم — ' + esc(exam.title) + '</h3>' +
+      '<div class="row-flex" style="margin:8px 0 12px">' +
+        (exam.published ? '<span class="chip green">الامتحان مفتوح</span>' : '<span class="chip coral">الامتحان مخفي</span>') +
+        '<button class="btn btn-ghost btn-sm" onclick="togglePublishFromModal(\'' + examId + '\',' + (!exam.published) + ')">' + (exam.published ? 'إخفاء الامتحان' : 'فتح الامتحان') + '</button>' +
+      '</div>' +
       '<div class="hint" style="margin-bottom:8px">اختار المجموعات اللي الامتحان يظهرلها. لو مفيش ولا مجموعة محددة، بيظهر للكل.</div>' +
       '<div class="choices-grid" id="eg-list">' + (gboxes || '<span class="hint">مفيش مجموعات.</span>') + '</div>' +
       '<div class="row-flex" style="margin:14px 0">' +
@@ -1324,4 +1335,10 @@ function exportResultsXlsx() {
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   toast('اتحمّل ملف النتائج');
-                                             }
+         }
+
+function togglePublishFromModal(examId, next) {
+  const m = document.getElementById('access-modal');
+  if (m) m.remove();
+  togglePublish(examId, next);
+      }
