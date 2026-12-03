@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261204at';
+const APP_BUILD = '20261204au';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -493,9 +493,9 @@ function renderResult(r) {
   const review = r.review.map(function (q) {
     const given = q.given ? q.choices[q.given - 1] : '— مش متجاوب —';
     return '<div class="review-item">' +
-      '<div class="rt">' + q.idx + '. ' + esc(q.text) + '</div>' +
-      '<div class="ans">إجابتك: <b class="' + (q.right ? 'ok' : 'no') + '">' + esc(given) + '</b>' +
-      (q.right ? '' : '<br>الإجابة الصحيحة: <b class="ok">' + esc(q.choices[q.correct - 1]) + '</b>') +
+      '<div class="rt">' + q.idx + '. <bdi dir="auto">' + esc(q.text) + '</bdi></div>' +
+      '<div class="ans">إجابتك: <b class="' + (q.right ? 'ok' : 'no') + '"><bdi dir="auto">' + esc(given) + '</bdi></b>' +
+      (q.right ? '' : '<br>الإجابة الصحيحة: <b class="ok"><bdi dir="auto">' + esc(q.choices[q.correct - 1]) + '</bdi></b>') +
       '</div></div>';
   }).join('');
   view().innerHTML =
