@@ -466,8 +466,8 @@ function apiSubmit(p, u) {
     }
   }
   // save a PDF of the result into Drive
-  var pdfUrl = '';
-  try { pdfUrl = makeResultPdf(u, exam, sub, review); } catch (e) {}
+  var pdfUrl = '', pdfErr = '';
+  try { pdfUrl = makeResultPdf(u, exam, sub, review); } catch (e) { pdfErr = String((e && e.message) || e); }
   if (pdfUrl) updateRow('Submissions', 'id', sub.id, { pdf: pdfUrl });
 
   return {
@@ -475,7 +475,7 @@ function apiSubmit(p, u) {
     result: {
       id: sub.id, examTitle: exam.title, score: score, total: total, percent: percent,
       grade: gradeOf(percent), submittedAt: sub.submittedAt, review: review,
-      events: p.events || [], pdf: pdfUrl
+      events: p.events || [], pdf: pdfUrl, pdfError: pdfErr
     }
   };
 }
