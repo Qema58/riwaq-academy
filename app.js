@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203am';
+const APP_BUILD = '20261203an';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -1239,7 +1239,9 @@ async function addStudentToGroup(groupId) {
       '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + u.id + '\',\'' + esc(u.name).replace(/'/g, '') + '\')">حذف</button></td>';
   }
   if (S.studentsCache) S.studentsCache.push({ id: u.id, name: u.name, username: u.username, password: u.password, groupId: u.groupId });
-  showCreds(u);
+  const hm = document.getElementById('addst-modal-hint');
+  if (hm) { hm.innerHTML = '✓ اتضاف «' + esc(u.name) + '» — اسم المستخدم: <b class="mono">' + esc(u.username) + '</b> | كلمة السر: <b class="mono">' + esc(u.password || '') + '</b><br>اكتب اسم طالب تاني أو اضغط إغلاق.'; hm.style.color = '#0f5c4a'; }
+  else showCreds(u);
 }
 
 function showCreds(u) {
