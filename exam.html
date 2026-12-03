@@ -48,11 +48,10 @@ h1{font-size:25px;font-weight:800;line-height:1.35;margin-bottom:4px}
 .score .msg{font-size:16px;color:#D7E8E2;margin-top:2px}
 .score .bar{height:9px;border-radius:99px;background:rgba(255,255,255,.2);margin-top:14px;overflow:hidden}
 .score .bar i{display:block;height:100%;background:var(--brass);border-radius:99px}
-.rev{background:#fff;border:1px solid var(--line);border-radius:16px;padding:13px;margin-top:12px}
-.rev .t{font-size:15px;font-weight:700;margin-bottom:8px;display:flex;gap:8px;align-items:flex-start}
-.rev .mark{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;margin-top:3px}
+.rev{display:flex;gap:9px;align-items:flex-start;background:#FAF7EF;border-radius:12px;padding:10px 11px;margin-top:10px}
+.rev .mark{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:13px;font-weight:800;margin-top:2px}
 .mark.ok{background:var(--ok)}.mark.bad{background:var(--bad)}
-.rev .line{font-size:14px;color:var(--muted);margin-top:3px}
+.rev .line{font-size:14px;color:var(--muted);line-height:1.6}
 .rev .line b{color:var(--ink);font-weight:700}
 .cta{background:#fff;border:2px dashed var(--brass);border-radius:18px;padding:16px;text-align:center;margin-top:16px}
 .cta h2{font-size:19px;font-weight:800;margin-bottom:4px}
@@ -82,6 +81,7 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;padding:20px 0 6px}
 <h2>عايز امتحان زي ده لأكاديميتك؟</h2>
 <p>امتحان أونلاين بلينك واحد، باسم أكاديميتك، بأرخص الأسعار وباستضافة مجانية.</p>
 <a class="btn wa" href="https://wa.me/201019932984">كلمنا على واتساب</a>
+<a class="btn ghost" href="exam.html">اعمل امتحان تاني</a>
 <span class="phone">01019932984</span>
 </div>
 
@@ -96,7 +96,7 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;padding:20px 0 6px}
 <script>
 (function(){
   var QS = [['48', '54', '56', '64'], ['20', '24', '32', '64'], ['الخميس', 'الجمعة', 'السبت', 'الأحد'], ['3', '5', '7', '9'], ['7', '12', '16', '34']];
-  var KEY = 2,2,1,3,1.split(',').map(Number);
+  var KEY = [2,2,1,3,1];
   var form = document.getElementById('form');
   var go = document.getElementById('go');
   var hint = document.getElementById('hint');
@@ -152,9 +152,9 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;padding:20px 0 6px}
       var rev = document.createElement('div');
       rev.className = 'rev';
       var ok = a[i] === KEY[i];
-      rev.innerHTML = '<div class="t"><span class="mark ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✕') + '</span><span>' + (i + 1) + '. ' + card.querySelector('.qh p').textContent + '</span></div>' +
-        '<div class="line">إجابتك: <b>' + (a[i] < 0 ? 'مفيش إجابة' : QS[i][a[i]]) + '</b></div>' +
-        (ok ? '' : '<div class="line">الإجابة الصح: <b>' + QS[i][KEY[i]] + '</b></div>');
+      rev.innerHTML = '<span class="mark ' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✕') + '</span>' +
+        '<div><div class="line">إجابتك: <b>' + (a[i] < 0 ? 'مفيش إجابة' : QS[i][a[i]]) + '</b></div>' +
+        (ok ? '<div class="line">صح، كده بالظبط.</div>' : '<div class="line">الإجابة الصح: <b>' + QS[i][KEY[i]] + '</b></div>') + '</div>';
       card.appendChild(rev);
     });
 
@@ -164,7 +164,7 @@ footer{text-align:center;color:var(--muted);font-size:12.5px;padding:20px 0 6px}
               score >= 3 ? 'نتيجة حلوة، محتاج مراجعة بسيطة.' : 'محتاج مراجعة، بس التجربة نفسها نجحت.';
     var box = document.createElement('div');
     box.className = 'score';
-    box.innerHTML = '<div class="big">' + score + '<small> / ' + KEY.length + '</small></div><div class="msg">' + msg + '</div>' +
+    box.innerHTML = '<div class="big">' + score + '<small> من ' + KEY.length + '</small></div><div class="msg">' + msg + '</div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>';
     var head = document.querySelector('.head');
     head.parentNode.insertBefore(box, form);
