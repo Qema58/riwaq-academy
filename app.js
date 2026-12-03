@@ -6,7 +6,7 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbywBOAeAS8bXw1JjFgARSCrWDul4ikTfR0EKYQMYzR8Vp0TSp26xnNo_jQg-pGUNrnFqQ/exec';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203j';
+const APP_BUILD = '20261203k';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -27,7 +27,8 @@ const S = {
   user: JSON.parse(localStorage.getItem('riwaq_user') || 'null'),
   academy: { name: 'أكاديمية رواق', nameEn: 'Riwaq Academy', tagline: 'امتحاناتك أونلاين، ودرجاتك في ثواني' },
   exams: [],
-  teacherTab: 'overview'
+  teacherTab: 'overview',
+  activeGroup: ''
 };
 
 /* ---------------------------------------------------------- api client */
@@ -848,37 +849,150 @@ function exportCsv() {
   a.click();
 }
 
+function groupCard(g, students) {
+  const kids = students.filter(function (s) { return String(s.groupId) === String(g.id); });
+  const rows = kids.map(function (s) {
+    return '<tr id="st-' + esc(s.id) + '"><td>' + esc(s.name) + '</td>' +
+      '<td class="mono">' + esc(s.username) + '</td>' +
+      '<td class="mono">' + esc(s.password || '') + '</td>' +
+      '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
+  }).join('') || '<tr><td colspan="4" class="hint">مفيش طلاب في المجموعة دي لسه.</td></tr>';
+  return '<div class="card" style="padding:18px;margin-bottom:16px" id="grp-card-' + esc(g.id) + '">' +
+    '<div class="row-flex" style="justify-content:space-between">' +
+      '<h3 style="font-size:18px">' + esc(g.name) + ' <span class="chip" id="cnt-' + esc(g.id) + '">' + kids.length + ' طالب</span></h3>' +
+      '<button class="btn btn-danger btn-sm" onclick="delGroup(\'' + g.id + '\',\'' + esc(g.name).replace(/'/g, '') + '\')">حذف المجموعة</button>' +
+    '</div>' +
+    '<div class="row-flex" style="margin:12px 0">' +
+      '<input class="input" id="add-name-' + g.id + '" placeholder="اسم الطالب الجديد" style="max-width:300px">' +
+      '<button class="btn btn-primary btn-sm" onclick="addStudentToGroup(\'' + g.id + '\')">إضافة طالب</button>' +
+      '<span class="hint">اسم المستخدم وكلمة السر بيتولّدوا تلقائي.</span>' +
+    '</div>' +
+    '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة السر</th><th></th></tr></thead>' +
+    '<tbody id="kids-' + esc(g.id) + '">' + rows + '</tbody></table></div>' +
+  '</div>';
+}
+
 function renderGroups(body, groups, students) {
-  const cards = groups.map(function (g) {
-    const kids = students.filter(function (s) { return String(s.groupId) === String(g.id); });
-    const rows = kids.map(function (s) {
-      return '<tr id="st-' + esc(s.id) + '"><td>' + esc(s.name) + '</td>' +
-        '<td class="mono">' + esc(s.username) + '</td>' +
-        '<td class="mono">' + esc(s.password || '') + '</td>' +
-        '<td><button class="btn btn-danger btn-sm" onclick="delStudent(\'' + s.id + '\',\'' + esc(s.name).replace(/'/g, '') + '\')">حذف</button></td></tr>';
-    }).join('') || '<tr><td colspan="4" class="hint">مفيش طلاب في المجموعة دي لسه.</td></tr>';
-    return '<div class="card" style="padding:18px;margin-bottom:16px">' +
-      '<div class="row-flex" style="justify-content:space-between">' +
-        '<h3 style="font-size:18px">' + esc(g.name) + ' <span class="chip" id="cnt-' + esc(g.id) + '">' + kids.length + ' طالب</span></h3>' +
-        (g.id === 'g-default' ? '' : '<button class="btn btn-danger btn-sm" onclick="delGroup(\'' + g.id + '\',\'' + esc(g.name).replace(/'/g, '') + '\')">حذف المجموعة</button>') +
-      '</div>' +
-      '<div class="row-flex" style="margin:12px 0">' +
-        '<input class="input" id="add-name-' + g.id + '" placeholder="اسم الطالب الجديد" style="max-width:300px">' +
-        '<button class="btn btn-primary btn-sm" onclick="addStudentToGroup(\'' + g.id + '\')">إضافة طالب</button>' +
-        '<span class="hint">اسم المستخدم وكلمة السر بيتولّدوا تلقائي.</span>' +
-      '</div>' +
-      '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة السر</th><th></th></tr></thead>' +
-      '<tbody id="kids-' + esc(g.id) + '">' + rows + '</tbody></table></div>' +
-    '</div>';
-  }).join('') || '<div class="empty">مفيش مجموعات — اعمل مجموعة جديدة من فوق.</div>';
-  body.innerHTML =
-    '<div class="card" style="padding:18px;margin-bottom:18px">' +
+  const newCard = '<div class="card" style="padding:18px;margin-bottom:18px">' +
       '<h3 style="font-size:17px;margin-bottom:10px">مجموعة جديدة</h3>' +
       '<div class="row-flex">' +
         '<input class="input" id="grp-name" placeholder="اسم المجموعة (مثال: مجموعة السبت A1)" style="max-width:320px">' +
         '<button class="btn btn-primary btn-sm" onclick="addGroup()">إنشاء مجموعة</button>' +
       '</div>' +
-    '</div>' + cards;
+    '</div>';
+
+  if (!groups.length) {
+    body.innerHTML = newCard + '<div class="empty">مفيش مجموعات — اعمل مجموعة جديدة من فوق.</div>';
+    return;
+  }
+  const exists = groups.some(function (g) { return String(g.id) === String(S.activeGroup); });
+  if (!exists && S.activeGroup !== '__all') S.activeGroup = String(groups[0].id);
+
+  const opts = groups.map(function (g) {
+    const n = students.filter(function (s) { return String(s.groupId) === String(g.id); }).length;
+    return '<option value="' + esc(g.id) + '"' + (String(g.id) === String(S.activeGroup) ? ' selected' : '') + '>' +
+      esc(g.name) + ' (' + n + ')</option>';
+  }).join('') + '<option value="__all"' + (S.activeGroup === '__all' ? ' selected' : '') + '>كل المجموعات</option>';
+
+  const picker = '<div class="card" style="padding:16px 18px;margin-bottom:16px">' +
+      '<div class="row-flex" style="align-items:center">' +
+        '<label style="font-weight:600">المجموعة:</label>' +
+        '<select class="input" id="grp-picker" style="max-width:340px" onchange="pickGroup(this.value)">' + opts + '</select>' +
+      '</div></div>';
+
+  const shown = S.activeGroup === '__all' ? groups : groups.filter(function (g) { return String(g.id) === String(S.activeGroup); });
+  body.innerHTML = newCard + picker + shown.map(function (g) { return groupCard(g, students); }).join('');
+}
+
+function pickGroup(id) {
+  S.activeGroup = id;
+  const body = document.getElementById('tab-body');
+  if (body && S.groupsCache && S.studentsCache) renderGroups(body, S.groupsCache, S.studentsCache);
+}
+
+function addGroup() {
+  const el = document.getElementById('grp-name');
+  const name = el ? el.value.trim() : '';
+  if (!name) { toast('اكتب اسم المجموعة', true); return; }
+  const tmpId = 'g-tmp-' + Date.now();
+  if (!S.groupsCache) S.groupsCache = [];
+  S.groupsCache.push({ id: tmpId, name: name });
+  S.activeGroup = tmpId;
+  const body = document.getElementById('tab-body');
+  if (body) renderGroups(body, S.groupsCache, S.studentsCache || []);
+  if (el) el.value = '';
+  clearApiCache();
+  api('saveGroup', { name: name }).then(function (res) {
+    if (!res || !res.ok) {
+      S.groupsCache = (S.groupsCache || []).filter(function (g) { return g.id !== tmpId; });
+      if (S.activeGroup === tmpId) S.activeGroup = (S.groupsCache[0] || {}).id || '';
+      const b2 = document.getElementById('tab-body');
+      if (b2) renderGroups(b2, S.groupsCache, S.studentsCache || []);
+      toast((res && res.error) || 'فشل إنشاء المجموعة', true);
+      return;
+    }
+    const realId = res.id || (res.group && res.group.id);
+    S.groupsCache = (S.groupsCache || []).map(function (g) {
+      return g.id === tmpId ? { id: realId, name: name } : g;
+    });
+    if (S.activeGroup === tmpId) S.activeGroup = String(realId);
+    const b3 = document.getElementById('tab-body');
+    if (b3) renderGroups(b3, S.groupsCache, S.studentsCache || []);
+    toast('اتعملت المجموعة');
+  }).catch(function () {
+    S.groupsCache = (S.groupsCache || []).filter(function (g) { return g.id !== tmpId; });
+    const b4 = document.getElementById('tab-body');
+    if (b4) renderGroups(b4, S.groupsCache, S.studentsCache || []);
+    toast('فشل إنشاء المجموعة', true);
+  });
+}
+
+function delGroup(id, name) {
+  const others = (S.groupsCache || []).filter(function (g) { return String(g.id) !== String(id); });
+  const kids = (S.studentsCache || []).filter(function (s) { return String(s.groupId) === String(id); });
+  const moveOpts = others.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('');
+  const html = '<div class="modal-bg" id="delgrp-modal"><div class="modal" style="max-width:560px">' +
+    '<h3>حذف مجموعة «' + esc(name) + '»</h3>' +
+    '<p class="hint">فيها ' + kids.length + ' طالب. اختار هيحصل إيه فيهم — مش هنمسح نتائج حد من غير ما تقرر.</p>' +
+    (others.length
+      ? '<div class="field"><label>انقل الطلاب لمجموعة</label>' +
+        '<select class="input" id="delgrp-move">' + moveOpts + '</select></div>' +
+        '<div class="modal-actions" style="justify-content:flex-start">' +
+        '<button class="btn btn-primary" onclick="confirmDelGroup(\'' + id + '\',\'move\')">انقل الطلاب واحذف المجموعة</button>' +
+        '</div>'
+      : '<p class="hint">مفيش مجموعة تانية تنقلها.</p>') +
+    '<hr style="border:none;border-top:1px solid #e6e2d8;margin:14px 0">' +
+    '<p class="hint">أو امسح المجموعة ومعاها حسابات طلابها. درجاتهم المحفوظة في صفحة النتائج هتفضل زي ما هي، بس حسابات الدخول بتاعتهم هتتشال.</p>' +
+    '<div class="modal-actions" style="justify-content:flex-start">' +
+      '<button class="btn btn-danger" onclick="confirmDelGroup(\'' + id + '\',\'delete\')">احذف المجموعة وطلابها</button>' +
+      '<button class="btn btn-ghost" onclick="document.getElementById(\'delgrp-modal\').remove()">إلغاء</button>' +
+    '</div></div></div>';
+  document.body.insertAdjacentHTML('beforeend', html);
+}
+
+async function confirmDelGroup(id, mode) {
+  const sel = document.getElementById('delgrp-move');
+  const moveTo = sel ? sel.value : '';
+  const m = document.getElementById('delgrp-modal');
+  if (m) m.remove();
+  const body = document.getElementById('tab-body');
+  const gcache = (S.groupsCache || []).filter(function (g) { return String(g.id) !== String(id); });
+  const scache = mode === 'delete'
+    ? (S.studentsCache || []).filter(function (s) { return String(s.groupId) !== String(id); })
+    : (S.studentsCache || []).map(function (s) { return String(s.groupId) === String(id) ? Object.assign({}, s, { groupId: moveTo }) : s; });
+  const prevGroups = S.groupsCache, prevStudents = S.studentsCache, prevActive = S.activeGroup;
+  S.groupsCache = gcache; S.studentsCache = scache;
+  if (String(S.activeGroup) === String(id)) S.activeGroup = gcache.length ? String(gcache[0].id) : '';
+  if (body) renderGroups(body, gcache, scache);
+  clearApiCache();
+  const res = await api('deleteGroup', { id: id, mode: mode, moveTo: moveTo });
+  if (!res || !res.ok) {
+    S.groupsCache = prevGroups; S.studentsCache = prevStudents; S.activeGroup = prevActive;
+    if (body) renderGroups(body, prevGroups, prevStudents);
+    toast((res && res.error) || 'فشل حذف المجموعة', true);
+    return;
+  }
+  toast(mode === 'delete' ? 'اتحذفت المجموعة وطلابها' : 'اتحذفت المجموعة والطلاب اتنقلوا');
 }
 
 async function tabGroups() {
@@ -1341,4 +1455,4 @@ function togglePublishFromModal(examId, next) {
   const m = document.getElementById('access-modal');
   if (m) m.remove();
   togglePublish(examId, next);
-      }
+       }
