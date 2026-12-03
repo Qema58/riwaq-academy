@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261203ah';
+const APP_BUILD = '20261203ai';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -964,9 +964,7 @@ function groupCard(g, students) {
       '<button class="btn btn-danger btn-sm" onclick="delGroup(\'' + g.id + '\',\'' + esc(g.name).replace(/'/g, '') + '\')">حذف المجموعة</button>' +
     '</div>' +
     '<div class="row-flex" style="margin:12px 0">' +
-      '<input class="input" id="add-name-' + g.id + '" placeholder="اسم الطالب الجديد" style="max-width:300px">' +
-      '<button class="btn btn-primary btn-sm" onclick="addStudentToGroup(\'' + g.id + '\')">إضافة طالب</button>' +
-      '<span class="hint">اسم المستخدم وكلمة السر بيتولّدوا تلقائي.</span>' +
+      '<button class="btn btn-primary btn-sm" onclick="openAddStudent(\'' + g.id + '\')">+ إضافة طالب</button>' +
     '</div>' +
     '<div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة السر</th><th></th></tr></thead>' +
     '<tbody id="kids-' + esc(g.id) + '">' + rows + '</tbody></table></div>' +
@@ -975,16 +973,12 @@ function groupCard(g, students) {
 }
 
 function renderGroups(body, groups, students) {
-  const newCard = '<div class="card" style="padding:18px;margin-bottom:18px">' +
-      '<h3 style="font-size:17px;margin-bottom:10px">مجموعة جديدة</h3>' +
-      '<div class="row-flex">' +
-        '<input class="input" id="grp-name" placeholder="اسم المجموعة (مثال: مجموعة السبت A1)" style="max-width:320px">' +
-        '<button class="btn btn-primary btn-sm" onclick="addGroup()">إنشاء مجموعة</button>' +
-      '</div>' +
+  const newCard = '<div class="row-flex" style="margin-bottom:18px">' +
+      '<button class="btn btn-primary" onclick="openAddGroup()">+ إنشاء مجموعة</button>' +
     '</div>';
 
   if (!groups.length) {
-    body.innerHTML = newCard + '<div class="empty">مفيش مجموعات — اعمل مجموعة جديدة من فوق.</div>';
+    body.innerHTML = newCard + '<div class="empty">مفيش مجموعات — اضغط «إنشاء مجموعة».</div>';
     return;
   }
   const exists = groups.some(function (g) { return String(g.id) === String(S.activeGroup); });
@@ -1078,6 +1072,38 @@ function pickGroup(id) {
   S.activeGroup = id;
   const body = document.getElementById('tab-body');
   if (body && S.groupsCache && S.studentsCache) renderGroups(body, S.groupsCache, S.studentsCache);
+}
+
+function openSimpleModal(id, title, inputId, placeholder, hint, okLabel, okFn) {
+  const html = '<div class="modal-bg" id="' + id + '"><div class="modal" style="max-width:440px">' +
+    '<div class="row-flex" style="justify-content:space-between;align-items:center;margin-bottom:12px"><h3>' + title + '</h3>' +
+    '<button class="btn btn-ghost btn-sm" aria-label="إغلاق" onclick="document.getElementById(\'' + id + '\').remove()" style="font-size:18px;line-height:1;padding:4px 10px">✕</button></div>' +
+    '<div class="field"><input class="input" id="' + inputId + '" placeholder="' + placeholder + '" autocomplete="off"></div>' +
+    (hint ? '<div class="hint" style="margin-bottom:8px">' + hint + '</div>' : '') +
+    '<div class="modal-actions"><button class="btn btn-primary" id="' + id + '-ok">' + okLabel + '</button>' +
+    '<button class="btn btn-ghost" onclick="document.getElementById(\'' + id + '\').remove()">إلغاء</button></div>' +
+    '</div></div>';
+  document.body.insertAdjacentHTML('beforeend', html);
+  const inp = document.getElementById(inputId);
+  document.getElementById(id + '-ok').onclick = okFn;
+  inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') okFn(); });
+  setTimeout(function () { inp.focus(); }, 50);
+}
+function openAddGroup() {
+  openSimpleModal('addgrp-modal', 'إنشاء مجموعة', 'grp-name', 'اسم المجموعة (مثال: مجموعة السبت A1)', '', 'إنشاء', function () {
+    const v = document.getElementById('grp-name').value.trim();
+    if (!v) { toast('اكتب اسم المجموعة', true); return; }
+    addGroup();
+    const m = document.getElementById('addgrp-modal'); if (m) m.remove();
+  });
+}
+function openAddStudent(gid) {
+  openSimpleModal('addst-modal', 'إضافة طالب', 'add-name-' + gid, 'اسم الطالب', 'اسم المستخدم وكلمة السر بيتولّدوا تلقائي.', 'إضافة', function () {
+    const v = document.getElementById('add-name-' + gid).value.trim();
+    if (!v) { toast('اكتب اسم الطالب', true); return; }
+    addStudentToGroup(gid);
+    const m = document.getElementById('addst-modal'); if (m) m.remove();
+  });
 }
 
 function addGroup() {
