@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261204au';
+const APP_BUILD = '20261204av';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -518,7 +518,7 @@ function renderResult(r) {
 }
 
 /* ---------------------------------------------------------- teacher dashboard */
-function scopeAllowed(tab) { return tab === 'overview' || tab === 'results'; }
+function scopeAllowed(tab) { return tab === 'overview' || tab === 'results' || tab === 'archive'; }
 async function ownerPrepare() {
   if (!S.teachersCache) {
     const tr = await api('teachers');
@@ -570,6 +570,7 @@ async function renderDashboard() {
     });
   }
   const tabs = [['overview', 'نظرة عامة'], ['exams', 'الامتحانات'], ['results', 'النتائج'], ['groups', 'المجموعات']];
+  if (S.user && S.user.isOwner) tabs.push(['archive', 'الأرشيف']);
   const tabHtml = tabs.map(function (t) {
     return '<button class="tab' + (S.teacherTab === t[0] ? ' active' : '') + '" onclick="switchTab(\'' + t[0] + '\')">' + t[1] + '</button>';
   }).join('');
@@ -585,6 +586,7 @@ async function renderDashboard() {
   if (S.teacherTab === 'exams') { if (!S.groupsCache) api('groups').then(function (r) { if (r && r.groups) { S.groupsCache = r.groups; tabExams(); } }); return tabExams(); }
   if (S.teacherTab === 'results') return tabResults();
   if (S.teacherTab === 'groups') return tabGroups();
+  if (S.teacherTab === 'archive') { if (!S.archiveCache) return loadArchive(); return tabArchive(); }
 }
 
 function switchTab(t) {
@@ -674,10 +676,11 @@ async function togglePublish(id, pub) {
 }
 
 async function delExam(id, title) {
-  if (!confirm('تحذف امتحان "' + title + '"؟ النتائج القديمة بتفضل محفوظة.')) return;
+  if (!confirm('تحذف امتحان "' + title + '"؟ هيتحول للأرشيف، والنتايج بتفضل محفوظة وتقدر ترجعه من الأرشيف.')) return;
   const res = await api('deleteExam', { id: id });
   if (!res || !res.ok) { toast((res && res.error) || 'فشل الحذف', true); return; }
-  toast('الامتحان اتحذف');
+  toast('الامتحان اتحول للأرشيف — النتايج محفوظة');
+  S.archiveCache = null;
   renderDashboard();
 }
 
@@ -953,14 +956,71 @@ async function saveExam() {
 }
 
 /* ---------------------------------------------------------- results & students */
+function tabArchive() {
+  const body = document.getElementById('tab-body');
+  const list = S.archiveCache || [];
+  const showTeacher = S.user && S.user.isOwner && (!S.scope || S.scope === 'all');
+  const rows = list.map(function (e) {
+    const avg = e.avgPercent === null || e.avgPercent === undefined ? '—' : e.avgPercent + '%';
+    return '<tr>' +
+      '<td><b>' + esc(e.title) + '</b>' + (showTeacher && e.teacherName ? '<div class="hint">' + esc(e.teacherName) + '</div>' : '') + '</td>' +
+      '<td>' + fmtDate(e.deletedAt) + '</td>' +
+      '<td>' + e.submissions + '</td>' +
+      '<td class="score ' + (e.avgPercent === null ? '' : scoreClass(e.avgPercent)) + '">' + avg + '</td>' +
+      '<td><div class="row-flex">' +
+        '<button class="btn btn-ghost btn-sm" onclick="archiveResults(\'' + e.id + '\')">النتايج</button>' +
+        '<button class="btn btn-primary btn-sm" onclick="restoreExam(\'' + e.id + '\')">استرجاع</button>' +
+      '</div></td></tr>';
+  }).join('') || '<tr><td colspan="5" class="hint">الأرشيف فاضي — مفيش امتحانات محذوفة.</td></tr>';
+  const total = list.reduce(function (a, e) { return a + (e.submissions || 0); }, 0);
+  body.innerHTML =
+    '<div class="row-flex" style="margin-bottom:12px"><span class="hint">الامتحانات المحذوفة بتتحفظ هنا مع نتايجها — مفيش بيانات بتتمسح. ' +
+      (list.length ? list.length + ' امتحان، و' + total + ' تسليم محفوظ.' : '') + '</span></div>' +
+    '<div class="table-wrap"><table><thead><tr><th>الامتحان</th><th>اتحذف في</th><th>تسليمات</th><th>متوسط</th><th></th></tr></thead>' +
+    '<tbody>' + rows + '</tbody></table></div>';
+}
+
+async function loadArchive() {
+  const body = document.getElementById('tab-body');
+  body.innerHTML = '<p class="hint">بيتحمّل…</p>';
+  const res = await api('archive');
+  S.archiveCache = (res && res.exams) || [];
+  tabArchive();
+}
+
+async function restoreExam(id) {
+  if (!confirm('ترجّع الامتحان من الأرشيف؟ هيرجع مخفي، وتقدر تفتحه للطلاب من «التحكم».')) return;
+  const res = await api('restoreExam', { id: id });
+  if (!res || !res.ok) { toast('فشل الاسترجاع', true); return; }
+  toast('الامتحان رجع من الأرشيف');
+  S.archiveCache = null;
+  S.exams = [];
+  clearApiCache();
+  renderDashboard();
+}
+
+function archiveResults(examId) {
+  S.teacherTab = 'results';
+  renderDashboard().then(function () {
+    const sel = document.getElementById('res-exam');
+    if (sel) sel.value = examId;
+    filterResults(examId);
+  });
+}
+
 async function tabResults() {
   const body = document.getElementById('tab-body');
   const res = await api('results');
   const gres = await api('groups');
   const results = (res && res.results) || [];
   S.groupsCache = (gres && gres.groups) || S.groupsCache || [];
+  const ares = await api('archive');
+  const arch = (ares && ares.exams) || [];
+  S.archiveCache = arch;
   const opts = '<option value="">كل الامتحانات</option>' + S.exams.map(function (e) {
     return '<option value="' + e.id + '">' + esc(e.title) + '</option>';
+  }).join('') + arch.map(function (e) {
+    return '<option value="' + e.id + '">' + esc(e.title) + ' (محذوف)</option>';
   }).join('');
   const gopts = '<option value="">كل المجموعات</option>' + S.groupsCache.map(function (g) {
     return '<option value="' + g.id + '">' + esc(g.name) + '</option>';
