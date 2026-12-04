@@ -6,7 +6,7 @@
 const API_URL = 'https://riwaq-api.ada-eg-metwaly.workers.dev/';
 
 /* ── كسر الكاش: لو الموقع منزّل نسخة قديمة من app.js، نعيد التحميل بالنسخة الجديدة ── */
-const APP_BUILD = '20261204av';
+const APP_BUILD = '20261204aw';
 (function checkBuild(){
   try{
     if(sessionStorage.getItem('riwaq_reload') === APP_BUILD) return;
@@ -973,11 +973,13 @@ function tabArchive() {
       '</div></td></tr>';
   }).join('') || '<tr><td colspan="5" class="hint">الأرشيف فاضي — مفيش امتحانات محذوفة.</td></tr>';
   const total = list.reduce(function (a, e) { return a + (e.submissions || 0); }, 0);
+  const table = list.length
+    ? '<div class="table-wrap"><table><thead><tr><th>الامتحان</th><th>اتحذف في</th><th>تسليمات</th><th>متوسط</th><th></th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div>'
+    : '';
   body.innerHTML =
     '<div class="row-flex" style="margin-bottom:12px"><span class="hint">الامتحانات المحذوفة بتتحفظ هنا مع نتايجها — مفيش بيانات بتتمسح. ' +
-      (list.length ? list.length + ' امتحان، و' + total + ' تسليم محفوظ.' : '') + '</span></div>' +
-    '<div class="table-wrap"><table><thead><tr><th>الامتحان</th><th>اتحذف في</th><th>تسليمات</th><th>متوسط</th><th></th></tr></thead>' +
-    '<tbody>' + rows + '</tbody></table></div>';
+      (list.length ? list.length + ' امتحان، و' + total + ' تسليم محفوظ.' : '') + '</span></div>' + table;
 }
 
 async function loadArchive() {
